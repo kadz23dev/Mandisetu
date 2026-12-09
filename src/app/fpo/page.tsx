@@ -248,11 +248,10 @@ export default function FpoCollectivePage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-extrabold text-[#153F18]">
-              FPO Operational Control Centre
+              {t.fpoDash.title}
             </h2>
             <p className="mt-1 text-sm text-[#4B574B]">
-              Review farmer pledges, build compatible collective lots, compare
-              buyer offers, record weighments, and reconcile payouts.
+              {t.fpoDash.subtitle}
             </p>
           </div>
 
@@ -290,7 +289,7 @@ export default function FpoCollectivePage() {
           <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
             <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
               <Users className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-              <span>FPO Members</span>
+              <span>{t.fpoDash.membersKpi}</span>
             </p>
             <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
               {members.length}
@@ -301,7 +300,7 @@ export default function FpoCollectivePage() {
           <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
             <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
               <ClipboardCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-              <span>Total Pledged</span>
+              <span>{t.fpoDash.totalPledgedKpi}</span>
             </p>
             <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
               {totalPledgedQuintal.toFixed(1)} qtl
@@ -314,7 +313,7 @@ export default function FpoCollectivePage() {
           <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
             <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
               <Boxes className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-              <span>Active Lots</span>
+              <span>{t.fpoDash.activeLotsKpi}</span>
             </p>
             <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
               {lots.length}
@@ -327,7 +326,7 @@ export default function FpoCollectivePage() {
           <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
             <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
               <Store className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-              <span>Buyer Offers</span>
+              <span>{t.fpoDash.buyerOffersKpi}</span>
             </p>
             <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
               {pendingOffersCount}
@@ -340,7 +339,7 @@ export default function FpoCollectivePage() {
           <div className="col-span-2 sm:col-span-1 rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
             <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
               <IndianRupee className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-              <span>Total Payouts</span>
+              <span>{t.fpoDash.totalPayoutsKpi}</span>
             </p>
             <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
               ₹{Math.round(totalPayoutPaise / 100).toLocaleString("en-IN")}
@@ -361,28 +360,28 @@ export default function FpoCollectivePage() {
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Create Lot</span>
+              <span>{t.fpoDash.createLot}</span>
             </button>
             <a
               href="#lots"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
             >
               <Boxes className="h-4 w-4" aria-hidden="true" />
-              <span>Post to Buyers</span>
+              <span>{t.fpoDash.postToBuyers}</span>
             </a>
             <Link
               href="/orders#weighment"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
             >
               <Scale className="h-4 w-4" aria-hidden="true" />
-              <span>Record Weighment</span>
+              <span>{t.fpoDash.recordWeighment}</span>
             </Link>
             <Link
               href="/orders#weighment"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
             >
               <IndianRupee className="h-4 w-4" aria-hidden="true" />
-              <span>Process Payouts</span>
+              <span>{t.fpoDash.processPayouts}</span>
             </Link>
           </div>
           <p className="text-[11px] font-medium text-[#4B574B]">
@@ -966,7 +965,7 @@ export default function FpoCollectivePage() {
       <section id="reports" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
         <h3 className="flex items-center gap-2 text-lg font-extrabold text-[#153F18]">
           <TrendingUp className="h-5 w-5 text-[#1B5E20]" aria-hidden="true" />
-          <span>FPO Reports &amp; Analytics</span>
+          <span>{t.fpoDash.reportsTitle}</span>
         </h3>
         <p className="mt-1 text-xs text-[#4B574B]">
           Lot readiness, pooled vs target quantities, and farmer contribution metrics computed from actual FPO records.

@@ -259,6 +259,7 @@ export default function BuyersPage() {
         reviewBadgeStyle={reviewBadgeStyle}
         reviewStatusLabels={t.reviewStatus}
         roleLabels={t.roles}
+        buyerDash={t.buyerDash}
         pageTitleFallback={t.nav.buyers}
         loading={loading}
         requirements={requirements}

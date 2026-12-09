@@ -63,40 +63,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const fpoNavItems = [
-    { href: "/fpo#dashboard", label: "Dashboard", icon: Home },
-    { href: "/fpo#members", label: "Members", icon: Users },
-    { href: "/fpo#pledges", label: "Farmer Pledges", icon: ClipboardList },
-    { href: "/fpo#lots", label: "Collective Lots", icon: Boxes },
-    { href: "/buyers", label: "Buyer Offers", icon: Store },
-    { href: "/orders", label: "Orders & Dispatch", icon: Truck },
-    { href: "/orders#weighment", label: "Weighment & Payouts", icon: Scale },
-    { href: "/fpo#reports", label: "Reports & Analytics", icon: TrendingUp },
+    { href: "/fpo#dashboard", label: t.fpoNav.dashboard, icon: Home },
+    { href: "/fpo#members", label: t.fpoNav.members, icon: Users },
+    { href: "/fpo#pledges", label: t.fpoNav.pledges, icon: ClipboardList },
+    { href: "/fpo#lots", label: t.fpoNav.lots, icon: Boxes },
+    { href: "/buyers", label: t.fpoNav.buyerOffers, icon: Store },
+    { href: "/orders", label: t.fpoNav.ordersDispatch, icon: Truck },
+    { href: "/orders#weighment", label: t.fpoNav.weighmentPayouts, icon: Scale },
+    { href: "/fpo#reports", label: t.fpoNav.reportsAnalytics, icon: TrendingUp },
   ];
 
   const buyerNavItems = [
-    { href: "/buyers#dashboard", label: "Dashboard", icon: Home },
-    { href: "/buyers#browse", label: "Browse Produce", icon: PackageSearch },
-    { href: "/buyers#requirements", label: "Purchase Requirements", icon: ClipboardList },
-    { href: "/buyers#offers", label: "My Offers", icon: Tag },
-    { href: "/orders", label: "My Orders", icon: Store },
-    { href: "/orders#weighment", label: "Deliveries & Tracking", icon: Truck },
-    { href: "/markets", label: "Market Insights", icon: BarChart3 },
+    { href: "/buyers#dashboard", label: t.buyerNav.dashboard, icon: Home },
+    { href: "/buyers#browse", label: t.buyerNav.browseProduce, icon: PackageSearch },
+    { href: "/buyers#requirements", label: t.buyerNav.purchaseRequirements, icon: ClipboardList },
+    { href: "/buyers#offers", label: t.buyerNav.myOffers, icon: Tag },
+    { href: "/orders", label: t.buyerNav.myOrders, icon: Store },
+    { href: "/orders#weighment", label: t.buyerNav.deliveriesTracking, icon: Truck },
+    { href: "/markets", label: t.buyerNav.marketInsights, icon: BarChart3 },
   ];
 
   const navItems =
     actor?.approvalStatus === "pending_fpo_approval"
       ? [
-          { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
+          { href: "/pending-approval", label: t.commonNav.approvalStatus, icon: ShieldCheck },
           ...fpoNavItems.map((item) => ({ ...item, pendingLocked: true })),
         ]
       : actor?.approvalStatus === "pending_buyer_review"
         ? [
-            { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
+            { href: "/pending-approval", label: t.commonNav.approvalStatus, icon: ShieldCheck },
             ...buyerNavItems.map((item) => ({ ...item, pendingLocked: true })),
           ]
         : actor?.role === "admin"
           ? [
-              { href: "/admin", label: "Admin Approvals", icon: ShieldCheck },
+              { href: "/admin", label: t.commonNav.adminApprovals, icon: ShieldCheck },
               { href: "/fpo", label: t.nav.fpo, icon: Users },
               { href: "/buyers", label: t.nav.buyers, icon: Store },
               { href: "/orders", label: t.nav.orders, icon: ClipboardList },
@@ -181,7 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="flex-1">{item.label}</span>
                 {"pendingLocked" in item && item.pendingLocked ? (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                    Pending
+                    {t.commonNav.pending}
                   </span>
                 ) : null}
               </Link>
@@ -203,7 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Business Profile</span>
+                  <span>{t.buyerNav.businessProfile}</span>
                 </Link>
               )}
               <Link
@@ -216,7 +216,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Settings</span>
+                <span>{t.commonNav.settings}</span>
               </Link>
               <Link
                 href="/advisor"
@@ -228,7 +228,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Help &amp; Support</span>
+                <span>{t.commonNav.helpSupport}</span>
               </Link>
               {actor?.role === "buyer" && (
                 <button
@@ -241,7 +241,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold text-red-800 transition-colors hover:bg-red-50"
                 >
                   <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Logout</span>
+                  <span>{t.commonNav.logout}</span>
                 </button>
               )}
             </div>
@@ -395,12 +395,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
                 <span>
                   {connectionState === "live"
-                    ? "Live"
+                    ? t.commonNav.live
                     : connectionState === "reconnecting"
-                      ? "Reconnecting"
+                      ? t.commonNav.reconnecting
                       : connectionState === "offline"
-                        ? "Offline"
-                        : "Demo"}
+                        ? t.commonNav.offline
+                        : t.commonNav.demo}
                 </span>
               </span>
 
@@ -408,7 +408,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => setNotifOpen((v) => !v)}
-                  aria-label={`Notifications (${unreadCount} unread)`}
+                  aria-label={`${t.commonNav.liveNotifications} (${unreadCount})`}
                   className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D8D3C4] bg-white text-[#182218] hover:bg-[#EBF3EB]"
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
@@ -422,7 +422,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-lg z-40">
                     <div className="flex items-center justify-between gap-2 border-b border-[#F0ECE1] pb-2">
                       <p className="text-xs font-bold text-[#153F18]">
-                        Live Notifications ({notifications.length})
+                        {t.commonNav.liveNotifications} ({notifications.length})
                       </p>
                       {unreadCount > 0 && (
                         <button
@@ -430,7 +430,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           onClick={markAllRead}
                           className="text-[11px] font-bold text-[#1B5E20] hover:underline"
                         >
-                          Mark all read
+                          {t.commonNav.markAllRead}
                         </button>
                       )}
                     </div>

@@ -572,7 +572,7 @@ export default function LoginPage() {
                 : "border border-[#D8D3C4] bg-white text-[#182218]"
             }`}
           >
-            Sign In
+            {t.authUi.signInBtn}
           </button>
           <button
             type="button"
@@ -583,7 +583,7 @@ export default function LoginPage() {
                 : "border border-[#D8D3C4] bg-white text-[#182218]"
             }`}
           >
-            Create Account
+            {t.authUi.signUpTitle}
           </button>
         </div>
 
@@ -601,7 +601,7 @@ export default function LoginPage() {
             <div className="space-y-4">
               <div className="text-center">
                 <h2 className="text-2xl font-extrabold text-[#173C28]">
-                  Login
+                  {t.authUi.loginTitle}
                 </h2>
               </div>
 
@@ -615,11 +615,11 @@ export default function LoginPage() {
                     className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3] disabled:opacity-50"
                   >
                     <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                    <span>Continue with Google</span>
+                    <span>{t.authUi.continueGoogle}</span>
                   </button>
                   <div className="flex items-center gap-2 text-[11px] text-[#4B574B]">
                     <span className="h-px flex-1 bg-[#ECE7DA]" />
-                    <span>or use your email address</span>
+                    <span>{t.authUi.orUseEmail}</span>
                     <span className="h-px flex-1 bg-[#ECE7DA]" />
                   </div>
                 </>
@@ -633,7 +633,7 @@ export default function LoginPage() {
 
                 <div>
                   <label htmlFor="si-email" className="block text-xs font-semibold">
-                    Email
+                    {t.authUi.email}
                   </label>
                   <input
                     id="si-email"
@@ -643,14 +643,14 @@ export default function LoginPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email"
+                    placeholder={t.authUi.email}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="si-pass" className="block text-xs font-semibold">
-                    Password
+                    {t.authUi.password}
                   </label>
                   <input
                     id="si-pass"
@@ -661,7 +661,7 @@ export default function LoginPage() {
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
+                    placeholder={t.authUi.password}
                     className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                   />
                 </div>
@@ -675,7 +675,7 @@ export default function LoginPage() {
                       className="inline-flex items-center gap-1 font-semibold text-[#4B574B] hover:text-[#1B5E20] hover:underline"
                     >
                       <KeyRound className="h-3 w-3" aria-hidden="true" />
-                      <span>Forgot password?</span>
+                      <span>{t.authUi.forgotPassword}</span>
                     </button>
                   ) : null}
                 </div>
@@ -686,7 +686,7 @@ export default function LoginPage() {
                   tabIndex={isSignUp ? -1 : 0}
                   className="mx-auto block min-h-[44px] w-full max-w-[240px] rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
                 >
-                  {busy ? t.forms.loading : "Login"}
+                  {busy ? t.forms.loading : t.authUi.loginTitle}
                 </button>
               </form>
 
@@ -722,7 +722,7 @@ export default function LoginPage() {
             <div className="space-y-3">
               <div className="text-center">
                 <h2 className="text-2xl font-extrabold text-[#173C28]">
-                  Sign Up
+                  {t.authUi.signUpBtn}
                 </h2>
               </div>
 
@@ -736,11 +736,11 @@ export default function LoginPage() {
                     className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
                   >
                     <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                    <span>Sign Up with Google</span>
+                    <span>{t.authUi.signUpGoogle}</span>
                   </button>
                   <div className="flex items-center gap-2 text-[11px] text-[#4B574B]">
                     <span className="h-px flex-1 bg-[#ECE7DA]" />
-                    <span>or use your email address</span>
+                    <span>{t.authUi.orUseEmail}</span>
                     <span className="h-px flex-1 bg-[#ECE7DA]" />
                   </div>
                 </>
@@ -754,7 +754,7 @@ export default function LoginPage() {
 
                 <div>
                   <label htmlFor="su-name" className="block text-xs font-semibold">
-                    Full name
+                    {t.authUi.fullNameOrg}
                   </label>
                   <div className="mt-1 flex gap-1.5">
                     <input
@@ -864,7 +864,7 @@ export default function LoginPage() {
                   tabIndex={!isSignUp ? -1 : 0}
                   className="mx-auto mt-1 block min-h-[44px] w-full max-w-[240px] rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
                 >
-                  {busy ? t.forms.loading : "Sign Up"}
+                  {busy ? t.forms.loading : t.authUi.signUpBtn}
                 </button>
               </form>
 
@@ -892,10 +892,9 @@ export default function LoginPage() {
                   className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-9 text-center"
                 >
                   <div className="ms-hero-content space-y-4">
-                    <h2 className="text-3xl font-extrabold">Welcome back</h2>
+                    <h2 className="text-3xl font-extrabold">{t.authUi.welcomeBack}</h2>
                     <p className="mx-auto max-w-[260px] text-sm leading-relaxed text-emerald-100">
-                      Login to compare net payouts, pool FPO collective lots,
-                      and track buyer settlements.
+                      {t.authUi.welcomeDesc}
                     </p>
                     <button
                       type="button"
@@ -907,7 +906,7 @@ export default function LoginPage() {
                       }}
                       className="min-h-[42px] rounded-full border border-white/80 px-9 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
                     >
-                      Login
+                      {t.authUi.loginTitle}
                     </button>
                   </div>
                 </div>
@@ -919,10 +918,9 @@ export default function LoginPage() {
                   className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-9 text-center"
                 >
                   <div className="ms-hero-content space-y-4">
-                    <h2 className="text-3xl font-extrabold">Hello there</h2>
+                    <h2 className="text-3xl font-extrabold">{t.authUi.helloThere}</h2>
                     <p className="mx-auto max-w-[260px] text-sm leading-relaxed text-emerald-100">
-                      Begin your transparent collective selling journey with
-                      MandiSetu today.
+                      {t.authUi.helloDesc}
                     </p>
                     <button
                       type="button"
@@ -934,7 +932,7 @@ export default function LoginPage() {
                       }}
                       className="min-h-[42px] rounded-full border border-white/80 px-9 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
                     >
-                      Sign Up
+                      {t.authUi.signUpBtn}
                     </button>
                   </div>
                 </div>
@@ -945,8 +943,7 @@ export default function LoginPage() {
 
         {/* Concise 3-Role Footer Summary */}
         <p className="mt-4 text-center text-xs text-[#4B574B]">
-          1 · Farmer (net payout) → 2 · FPO Manager (collective bulk lots) → 3 ·
-          Buyer (transparent offers &amp; settlement)
+          {t.authUi.roleFooter}
         </p>
       </main>
     </div>

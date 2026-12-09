@@ -123,6 +123,102 @@ export interface UIStrings {
     signInFirebase: string;
     signOut: string;
   };
+  fpoNav: {
+    dashboard: string;
+    members: string;
+    pledges: string;
+    lots: string;
+    buyerOffers: string;
+    ordersDispatch: string;
+    weighmentPayouts: string;
+    reportsAnalytics: string;
+  };
+  buyerNav: {
+    dashboard: string;
+    browseProduce: string;
+    purchaseRequirements: string;
+    myOffers: string;
+    myOrders: string;
+    deliveriesTracking: string;
+    marketInsights: string;
+    businessProfile: string;
+  };
+  commonNav: {
+    settings: string;
+    helpSupport: string;
+    logout: string;
+    approvalStatus: string;
+    adminApprovals: string;
+    pending: string;
+    live: string;
+    reconnecting: string;
+    offline: string;
+    demo: string;
+    liveNotifications: string;
+    markAllRead: string;
+  };
+  authUi: {
+    loginTitle: string;
+    signUpTitle: string;
+    continueGoogle: string;
+    signUpGoogle: string;
+    orUseEmail: string;
+    selectRole: string;
+    fullNameOrg: string;
+    district: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+    forgotPassword: string;
+    signInBtn: string;
+    signUpBtn: string;
+    welcomeBack: string;
+    welcomeDesc: string;
+    helloThere: string;
+    helloDesc: string;
+    roleFooter: string;
+  };
+  fpoDash: {
+    title: string;
+    subtitle: string;
+    membersKpi: string;
+    totalPledgedKpi: string;
+    activeLotsKpi: string;
+    buyerOffersKpi: string;
+    totalPayoutsKpi: string;
+    createLot: string;
+    postToBuyers: string;
+    recordWeighment: string;
+    processPayouts: string;
+    reportsTitle: string;
+  };
+  buyerDash: {
+    welcomePrefix: string;
+    notificationsLabel: string;
+    browseProduceBtn: string;
+    createRequirementBtn: string;
+    trackOrdersBtn: string;
+    activeReqsKpi: string;
+    pendingOffersKpi: string;
+    activeOrdersKpi: string;
+    committedValueKpi: string;
+    recommendedProduce: string;
+    procurementActivity: string;
+    orderProgress: string;
+    recentActivity: string;
+    viewAll: string;
+    manageReqs: string;
+    openOrders: string;
+    viewOffers: string;
+  };
+  advisorUi: {
+    directAnswer: string;
+    nextSteps: string;
+    geminiProvider: string;
+    fallbackProvider: string;
+    missingTitle: string;
+    sourcesCited: string;
+  };
 }
 
 const EN_STRINGS: UIStrings = {
@@ -253,6 +349,102 @@ const EN_STRINGS: UIStrings = {
     switchRole: "Active Role",
     signInFirebase: "Firebase Sign In",
     signOut: "Sign Out",
+  },
+  fpoNav: {
+    dashboard: "Dashboard",
+    members: "Members",
+    pledges: "Farmer Pledges",
+    lots: "Collective Lots",
+    buyerOffers: "Buyer Offers",
+    ordersDispatch: "Orders & Dispatch",
+    weighmentPayouts: "Weighment & Payouts",
+    reportsAnalytics: "Reports & Analytics",
+  },
+  buyerNav: {
+    dashboard: "Dashboard",
+    browseProduce: "Browse Produce",
+    purchaseRequirements: "Purchase Requirements",
+    myOffers: "My Offers",
+    myOrders: "My Orders",
+    deliveriesTracking: "Deliveries & Tracking",
+    marketInsights: "Market Insights",
+    businessProfile: "Business Profile",
+  },
+  commonNav: {
+    settings: "Settings",
+    helpSupport: "Help & Support",
+    logout: "Logout",
+    approvalStatus: "Approval Status",
+    adminApprovals: "Admin Approvals",
+    pending: "Pending",
+    live: "Live",
+    reconnecting: "Reconnecting",
+    offline: "Offline",
+    demo: "Demo",
+    liveNotifications: "Live Notifications",
+    markAllRead: "Mark all read",
+  },
+  authUi: {
+    loginTitle: "Login",
+    signUpTitle: "Create Account",
+    continueGoogle: "Continue with Google",
+    signUpGoogle: "Sign Up with Google",
+    orUseEmail: "or use your email address",
+    selectRole: "Select Role",
+    fullNameOrg: "Full Name / Organization",
+    district: "District",
+    email: "Email",
+    password: "Password",
+    confirmPassword: "Confirm password",
+    forgotPassword: "Forgot password?",
+    signInBtn: "Sign In",
+    signUpBtn: "Sign Up",
+    welcomeBack: "Welcome back",
+    welcomeDesc: "Login to compare net payouts, pool FPO collective lots, and track buyer settlements.",
+    helloThere: "Hello there",
+    helloDesc: "Begin your transparent collective selling journey with MandiSetu today.",
+    roleFooter: "1 · Farmer (net payout) → 2 · FPO Manager (collective bulk lots) → 3 · Buyer (transparent offers & settlement)",
+  },
+  fpoDash: {
+    title: "FPO Operational Control Centre",
+    subtitle: "Review farmer pledges, build compatible collective lots, compare buyer offers, record weighments, and reconcile payouts.",
+    membersKpi: "FPO Members",
+    totalPledgedKpi: "Total Pledged",
+    activeLotsKpi: "Active Lots",
+    buyerOffersKpi: "Buyer Offers",
+    totalPayoutsKpi: "Total Payouts",
+    createLot: "Create Lot",
+    postToBuyers: "Post to Buyers",
+    recordWeighment: "Record Weighment",
+    processPayouts: "Process Payouts",
+    reportsTitle: "FPO Reports & Analytics",
+  },
+  buyerDash: {
+    welcomePrefix: "Welcome",
+    notificationsLabel: "Notifications",
+    browseProduceBtn: "Browse Produce",
+    createRequirementBtn: "Create Requirement",
+    trackOrdersBtn: "Track Orders",
+    activeReqsKpi: "Active Requirements",
+    pendingOffersKpi: "Pending Offers",
+    activeOrdersKpi: "Active Orders",
+    committedValueKpi: "Committed Procurement Value",
+    recommendedProduce: "Recommended Produce",
+    procurementActivity: "Procurement Activity",
+    orderProgress: "Order Progress",
+    recentActivity: "Recent Activity",
+    viewAll: "View all →",
+    manageReqs: "Manage requirements →",
+    openOrders: "Open orders →",
+    viewOffers: "View offers →",
+  },
+  advisorUi: {
+    directAnswer: "Direct Answer",
+    nextSteps: "Practical Next Steps",
+    geminiProvider: "Gemini",
+    fallbackProvider: "Deterministic Fallback Explainer",
+    missingTitle: "Missing Information & Assumptions",
+    sourcesCited: "Data Sources Cited:",
   },
 };
 
@@ -385,6 +577,102 @@ const MR_STRINGS: UIStrings = {
     signInFirebase: "Firebase लॉगिन",
     signOut: "बाहेर पडा",
   },
+  fpoNav: {
+    dashboard: "डॅशबोर्ड",
+    members: "सदस्य",
+    pledges: "शेतकरी नोंदणी",
+    lots: "सामूहिक लॉट",
+    buyerOffers: "खरेदीदार ऑफर्स",
+    ordersDispatch: "ऑर्डर्स आणि डिस्पॅच",
+    weighmentPayouts: "वजन आणि पेमेंट",
+    reportsAnalytics: "अहवाल आणि विश्लेषण",
+  },
+  buyerNav: {
+    dashboard: "डॅशबोर्ड",
+    browseProduce: "माल पहा",
+    purchaseRequirements: "खरेदी आवश्यकता",
+    myOffers: "माझ्या ऑफर्स",
+    myOrders: "माझ्या ऑर्डर्स",
+    deliveriesTracking: "डिलिव्हरी व ट्रॅकिंग",
+    marketInsights: "बाजार माहिती",
+    businessProfile: "व्यवसाय प्रोफाइल",
+  },
+  commonNav: {
+    settings: "सेटिंग्ज",
+    helpSupport: "मदत व सहाय्य",
+    logout: "लॉग आउट",
+    approvalStatus: "मंजुरी स्थिती",
+    adminApprovals: "प्रशासक मंजुरी",
+    pending: "प्रलंबित",
+    live: "लाइव्ह",
+    reconnecting: "पुन्हा जोडत आहे",
+    offline: "ऑफलाइन",
+    demo: "डेमो",
+    liveNotifications: "लाइव्ह सूचना",
+    markAllRead: "सर्व वाचले म्हणून चिन्हांकित करा",
+  },
+  authUi: {
+    loginTitle: "लॉगिन",
+    signUpTitle: "नवीन खाते तयार करा",
+    continueGoogle: "Google सह पुढे जा",
+    signUpGoogle: "Google सह नोंदणी करा",
+    orUseEmail: "किंवा तुमचा ईमेल पत्ता वापरा",
+    selectRole: "भूमिका निवडा",
+    fullNameOrg: "पूर्ण नाव / संस्था",
+    district: "जिल्हा",
+    email: "ईमेल",
+    password: "पासवर्ड",
+    confirmPassword: "पासवर्डची पुष्टी करा",
+    forgotPassword: "पासवर्ड विसरलात?",
+    signInBtn: "साइन इन करा",
+    signUpBtn: "साइन अप करा",
+    welcomeBack: "पुन्हा स्वागत आहे",
+    welcomeDesc: "निव्वळ परतावा तुलना, FPO सामूहिक लॉट आणि खरेदीदार सेटलमेंट पाहण्यासाठी लॉगिन करा.",
+    helloThere: "नमस्कार",
+    helloDesc: "आजच MandiSetu सोबत पारदर्शक सामूहिक विक्रीचा प्रवास सुरू करा.",
+    roleFooter: "१ · शेतकरी (निव्वळ परतावा) → २ · FPO व्यवस्थापक (सामूहिक लॉट) → ३ · खरेदीदार (पारदर्शक ऑफर्स व पेमेंट)",
+  },
+  fpoDash: {
+    title: "FPO नियंत्रण केंद्र",
+    subtitle: "शेतकरी नोंदणी तपासा, सुसंगत सामूहिक लॉट तयार करा, खरेदीदार ऑफर्सची तुलना करा आणि पेमेंट जुळवा.",
+    membersKpi: "FPO सदस्य",
+    totalPledgedKpi: "एकूण नोंदणी",
+    activeLotsKpi: "सक्रिय लॉट",
+    buyerOffersKpi: "खरेदीदार ऑफर्स",
+    totalPayoutsKpi: "एकूण पेमेंट",
+    createLot: "लॉट तयार करा",
+    postToBuyers: "खरेदीदारांना पाठवा",
+    recordWeighment: "वजन नोंदवा",
+    processPayouts: "पेमेंट करा",
+    reportsTitle: "FPO अहवाल आणि विश्लेषण",
+  },
+  buyerDash: {
+    welcomePrefix: "स्वागत आहे",
+    notificationsLabel: "सूचना",
+    browseProduceBtn: "माल पहा",
+    createRequirementBtn: "आवश्यकता नोंदवा",
+    trackOrdersBtn: "ऑर्डर ट्रॅक करा",
+    activeReqsKpi: "सक्रिय आवश्यकता",
+    pendingOffersKpi: "प्रलंबित ऑफर्स",
+    activeOrdersKpi: "सक्रिय ऑर्डर्स",
+    committedValueKpi: "एकूण खरेदी मूल्य",
+    recommendedProduce: "शिफारस केलेला माल",
+    procurementActivity: "खरेदी आवश्यकता स्थिती",
+    orderProgress: "ऑर्डर प्रगती",
+    recentActivity: "अलीकडील घडामोडी",
+    viewAll: "सर्व पहा →",
+    manageReqs: "आवश्यकता व्यवस्थापित करा →",
+    openOrders: "ऑर्डर्स पहा →",
+    viewOffers: "ऑफर्स पहा →",
+  },
+  advisorUi: {
+    directAnswer: "थेट उत्तर",
+    nextSteps: "पुढील व्यावहारिक पावले",
+    geminiProvider: "Gemini",
+    fallbackProvider: "नियोजित आधारभूत विश्लेषण",
+    missingTitle: "अपूर्ण माहिती आणि गृहीतके",
+    sourcesCited: "संदर्भित डेटा स्रोत:",
+  },
 };
 
 const HI_STRINGS: UIStrings = {
@@ -515,6 +803,102 @@ const HI_STRINGS: UIStrings = {
     switchRole: "सक्रिय भूमिका",
     signInFirebase: "Firebase लॉगिन",
     signOut: "लॉग आउट",
+  },
+  fpoNav: {
+    dashboard: "डैशबोर्ड",
+    members: "सदस्य",
+    pledges: "किसान पंजीकरण",
+    lots: "सामूहिक लॉट",
+    buyerOffers: "खरीदार ऑफ़र",
+    ordersDispatch: "ऑर्डर और डिस्पैच",
+    weighmentPayouts: "तौल और भुगतान",
+    reportsAnalytics: "रिपोर्ट और विश्लेषण",
+  },
+  buyerNav: {
+    dashboard: "डैशबोर्ड",
+    browseProduce: "उपज देखें",
+    purchaseRequirements: "खरीद आवश्यकताएं",
+    myOffers: "मेरे ऑफ़र",
+    myOrders: "मेरे ऑर्डर",
+    deliveriesTracking: "डिलीवरी और ट्रैकिंग",
+    marketInsights: "मंडी जानकारी",
+    businessProfile: "व्यापार प्रोफ़ाइल",
+  },
+  commonNav: {
+    settings: "सेटिंग्स",
+    helpSupport: "सहायता और समर्थन",
+    logout: "लॉग आउट",
+    approvalStatus: "स्वीकृति स्थिति",
+    adminApprovals: "प्रशासक स्वीकृति",
+    pending: "लंबित",
+    live: "लाइव",
+    reconnecting: "पुनः जुड़ रहा है",
+    offline: "ऑफ़लाइन",
+    demo: "डेमो",
+    liveNotifications: "लाइव सूचनाएं",
+    markAllRead: "सभी को पढ़ा हुआ चिह्नित करें",
+  },
+  authUi: {
+    loginTitle: "लॉगिन",
+    signUpTitle: "नया खाता बनाएं",
+    continueGoogle: "Google के साथ जारी रखें",
+    signUpGoogle: "Google के साथ साइन अप करें",
+    orUseEmail: "या अपना ईमेल पता उपयोग करें",
+    selectRole: "भूमिका चुनें",
+    fullNameOrg: "पूरा नाम / संगठन",
+    district: "जिला",
+    email: "ईमेल",
+    password: "पासवर्ड",
+    confirmPassword: "पासवर्ड की पुष्टि करें",
+    forgotPassword: "पासवर्ड भूल गए?",
+    signInBtn: "साइन इन करें",
+    signUpBtn: "साइन अप करें",
+    welcomeBack: "वापसी पर स्वागत है",
+    welcomeDesc: "शुद्ध आय तुलना, FPO सामूहिक लॉट और खरीदार भुगतान देखने के लिए लॉगिन करें।",
+    helloThere: "नमस्ते",
+    helloDesc: "आज ही MandiSetu के साथ पारदर्शी सामूहिक बिक्री शुरू करें।",
+    roleFooter: "1 · किसान (शुद्ध आय) → 2 · FPO प्रबंधक (सामूहिक लॉट) → 3 · खरीदार (पारदर्शी ऑफ़र और भुगतान)",
+  },
+  fpoDash: {
+    title: "FPO संचालन नियंत्रण केंद्र",
+    subtitle: "किसान उपज की समीक्षा करें, संगत सामूहिक लॉट बनाएं, खरीदार ऑफ़र की तुलना करें और भुगतान का मिलान करें।",
+    membersKpi: "FPO सदस्य",
+    totalPledgedKpi: "कुल पंजीकृत उपज",
+    activeLotsKpi: "सक्रिय लॉट",
+    buyerOffersKpi: "खरीदार ऑफ़र",
+    totalPayoutsKpi: "कुल भुगतान",
+    createLot: "लॉट बनाएं",
+    postToBuyers: "खरीदारों को भेजें",
+    recordWeighment: "तौल दर्ज करें",
+    processPayouts: "भुगतान करें",
+    reportsTitle: "FPO रिपोर्ट और विश्लेषण",
+  },
+  buyerDash: {
+    welcomePrefix: "स्वागत है",
+    notificationsLabel: "सूचनाएं",
+    browseProduceBtn: "उपज देखें",
+    createRequirementBtn: "आवश्यकता बनाएं",
+    trackOrdersBtn: "ऑर्डर ट्रैक करें",
+    activeReqsKpi: "सक्रिय आवश्यकताएं",
+    pendingOffersKpi: "लंबित ऑफ़र",
+    activeOrdersKpi: "सक्रिय ऑर्डर",
+    committedValueKpi: "कुल खरीद मूल्य",
+    recommendedProduce: "अनुशंसित उपज",
+    procurementActivity: "खरीद आवश्यकता स्थिति",
+    orderProgress: "ऑर्डर प्रगति",
+    recentActivity: "हाल की गतिविधि",
+    viewAll: "सभी देखें →",
+    manageReqs: "आवश्यकताएं प्रबंधित करें →",
+    openOrders: "ऑर्डर देखें →",
+    viewOffers: "ऑफ़र देखें →",
+  },
+  advisorUi: {
+    directAnswer: "सीधा उत्तर",
+    nextSteps: "अगले व्यावहारिक कदम",
+    geminiProvider: "Gemini",
+    fallbackProvider: "नियोजित आधारभूत विश्लेषण",
+    missingTitle: "अधूरी जानकारी और अनुमान",
+    sourcesCited: "उद्धृत डेटा स्रोत:",
   },
 };
 

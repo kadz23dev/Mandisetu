@@ -196,8 +196,8 @@ export default function AdvisorPage() {
                 )}
                 <span className="rounded-full bg-[#EBF3EB] px-3 py-1 text-xs font-bold text-[#153F18]">
                   {result.provider === "gemini_api"
-                    ? `Gemini (${result.modelUsed})`
-                    : "Deterministic Fallback Explainer"}
+                    ? `${t.advisorUi.geminiProvider} (${result.modelUsed})`
+                    : t.advisorUi.fallbackProvider}
                 </span>
                 <SpeakAloudButton
                   text={`${result.explanation.directAnswer ?? result.explanation.headline}. ${result.explanation.whyBetter}`}
@@ -208,7 +208,7 @@ export default function AdvisorPage() {
             {result.explanation.directAnswer && (
               <div className="mt-4 rounded-2xl border border-[#1B5E20]/20 bg-[#F7FAF7] p-4">
                 <h4 className="text-xs font-bold uppercase tracking-wide text-[#153F18]">
-                  Direct Answer
+                  {t.advisorUi.directAnswer}
                 </h4>
                 <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#182218]">
                   {result.explanation.directAnswer}
@@ -254,7 +254,7 @@ export default function AdvisorPage() {
 
             {result.explanation.nextSteps && result.explanation.nextSteps.length > 0 && (
               <div className="mt-4 rounded-2xl border border-[#DCE5DC] bg-[#F7FAF7] p-4 text-xs text-[#153F18]">
-                <p className="font-bold uppercase">Practical Next Steps</p>
+                <p className="font-bold uppercase">{t.advisorUi.nextSteps}</p>
                 <ul className="mt-1.5 list-disc pl-4 space-y-1">
                   {result.explanation.nextSteps.map((st, idx) => (
                     <li key={idx}>{st}</li>
@@ -267,7 +267,7 @@ export default function AdvisorPage() {
               <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <p className="font-bold">Missing Information &amp; Assumptions</p>
+                  <p className="font-bold">{t.advisorUi.missingTitle}</p>
                   <ul className="mt-1 list-disc pl-4">
                     {result.explanation.missingInformation.map((m, i) => (
                       <li key={i}>{m}</li>
@@ -278,7 +278,7 @@ export default function AdvisorPage() {
               <div className="flex items-start gap-2 pt-1 border-t border-amber-200">
                 <BookOpen className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
-                  <strong>Data Sources Cited:</strong>{" "}
+                  <strong>{t.advisorUi.sourcesCited}</strong>{" "}
                   {result.explanation.citedRecordIds.join(", ")} —{" "}
                   {result.explanation.limitationsDisclaimer}
                 </p>

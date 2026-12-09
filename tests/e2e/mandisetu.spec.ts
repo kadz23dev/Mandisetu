@@ -145,14 +145,14 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
     // Switch to Sign Up
     await page
       .locator(".auth-overlay-right")
-      .getByRole("button", { name: "Sign Up" })
+      .getByRole("button", { name: /Sign Up|साइन अप करा|साइन अप करें/i })
       .click();
     await expect(stage).toHaveClass(/is-signup/);
 
     // Switch back to Login
     await page
       .locator(".auth-overlay-left")
-      .getByRole("button", { name: "Login" })
+      .getByRole("button", { name: /Login|लॉगिन/i })
       .click();
     await expect(stage).not.toHaveClass(/is-signup/);
   });

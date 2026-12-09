@@ -23,6 +23,8 @@ import type {
   UserRole,
 } from "@/domain/types";
 
+import type { UIStrings } from "@/lib/i18n/translations";
+
 interface BuyerDashboardOverviewProps {
   isBuyerRole: boolean;
   actorRole?: UserRole;
@@ -34,6 +36,7 @@ interface BuyerDashboardOverviewProps {
   reviewBadgeStyle: (status: BuyerReviewStatus) => string;
   reviewStatusLabels: Record<BuyerReviewStatus, string>;
   roleLabels: Record<"buyer" | "fpo_manager" | "farmer", string>;
+  buyerDash: UIStrings["buyerDash"];
   pageTitleFallback: string;
   loading: boolean;
   requirements: BuyerRequirement[];
@@ -63,6 +66,7 @@ export function BuyerDashboardOverview({
   reviewBadgeStyle,
   reviewStatusLabels,
   roleLabels,
+  buyerDash,
   pageTitleFallback,
   loading,
   requirements,
@@ -103,7 +107,9 @@ export function BuyerDashboardOverview({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-2xl font-extrabold text-[#153F18]">
-                {isBuyerRole ? `Welcome, ${displayName ?? "Buyer"}` : pageTitleFallback}
+                {isBuyerRole
+                  ? `${buyerDash.welcomePrefix}, ${displayName ?? "Buyer"}`
+                  : pageTitleFallback}
               </h2>
               {myProfile && (
                 <span
@@ -124,7 +130,7 @@ export function BuyerDashboardOverview({
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#DCE5DC] bg-[#F7FAF7] px-3 text-xs font-bold text-[#153F18]">
-              <span>Notifications:</span>
+              <span>{buyerDash.notificationsLabel}:</span>
               <span className="rounded-full bg-[#1B5E20] px-2 py-0.5 text-[11px] text-white tabular-nums">
                 {notificationCount}
               </span>
@@ -158,21 +164,21 @@ export function BuyerDashboardOverview({
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white transition-colors hover:bg-[#144718]"
             >
               <PackageSearch className="h-4 w-4" aria-hidden="true" />
-              <span>Browse Produce</span>
+              <span>{buyerDash.browseProduceBtn}</span>
             </a>
             <a
               href="#requirements"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] transition-colors hover:bg-[#EBF3EB]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Create Requirement</span>
+              <span>{buyerDash.createRequirementBtn}</span>
             </a>
             <Link
               href="/orders"
               className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] transition-colors hover:bg-[#FAF8F3]"
             >
               <Truck className="h-4 w-4" aria-hidden="true" />
-              <span>Track Orders</span>
+              <span>{buyerDash.trackOrdersBtn}</span>
             </Link>
           </div>
         )}
@@ -185,7 +191,7 @@ export function BuyerDashboardOverview({
             <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
               <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
                 <ClipboardList className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                <span>Active Requirements</span>
+                <span>{buyerDash.activeReqsKpi}</span>
               </p>
               <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
                 {loading ? "—" : activeReqsCount}
@@ -194,7 +200,7 @@ export function BuyerDashboardOverview({
             <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
               <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
                 <Tag className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                <span>Pending Offers</span>
+                <span>{buyerDash.pendingOffersKpi}</span>
               </p>
               <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
                 {loading ? "—" : submittedOffersCount}
@@ -203,7 +209,7 @@ export function BuyerDashboardOverview({
             <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
               <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
                 <Boxes className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                <span>Active Orders</span>
+                <span>{buyerDash.activeOrdersKpi}</span>
               </p>
               <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
                 {loading ? "—" : activeOrdersCount}
@@ -212,7 +218,7 @@ export function BuyerDashboardOverview({
             <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
               <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
                 <IndianRupee className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                <span>Committed Procurement Value</span>
+                <span>{buyerDash.committedValueKpi}</span>
               </p>
               <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
                 {loading ? "—" : formatINR(totalProcurementPaise)}
@@ -226,10 +232,10 @@ export function BuyerDashboardOverview({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-extrabold text-[#153F18]">
-                    Recommended Produce
+                    {buyerDash.recommendedProduce}
                   </h3>
                   <a href="#browse" className="text-xs font-bold text-[#1B5E20] hover:underline">
-                    View all →
+                    {buyerDash.viewAll}
                   </a>
                 </div>
                 <div className="mt-3 space-y-2.5">
@@ -265,10 +271,10 @@ export function BuyerDashboardOverview({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-extrabold text-[#153F18]">
-                    Procurement Activity
+                    {buyerDash.procurementActivity}
                   </h3>
                   <a href="#requirements" className="text-xs font-bold text-[#1B5E20] hover:underline">
-                    Manage requirements →
+                    {buyerDash.manageReqs}
                   </a>
                 </div>
                 <div className="mt-3 space-y-2.5">
@@ -308,10 +314,10 @@ export function BuyerDashboardOverview({
             <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold text-[#153F18]">
-                  Order Progress
+                  {buyerDash.orderProgress}
                 </h3>
                 <Link href="/orders" className="text-xs font-bold text-[#1B5E20] hover:underline">
-                  Open orders →
+                  {buyerDash.openOrders}
                 </Link>
               </div>
               {loading ? (
@@ -355,10 +361,10 @@ export function BuyerDashboardOverview({
             <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-extrabold text-[#153F18]">
-                  Recent Activity
+                  {buyerDash.recentActivity}
                 </h3>
                 <a href="#offers" className="text-xs font-bold text-[#1B5E20] hover:underline">
-                  View offers →
+                  {buyerDash.viewOffers}
                 </a>
               </div>
               <div className="mt-3 space-y-2">
