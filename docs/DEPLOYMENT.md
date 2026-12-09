@@ -27,15 +27,15 @@
      - `NEXT_PUBLIC_DEFAULT_LOCALE=mr`
      - `NEXT_PUBLIC_DEMO_MODE=false` (once Firebase Admin keys are set)
    - Server-Only (NEVER prefix with `NEXT_PUBLIC_`):
-     - `FIREBASE_PROJECT_ID`
-     - `FIREBASE_CLIENT_EMAIL`
-     - `FIREBASE_PRIVATE_KEY` (keep `\n` escaped)
-     - `FIREBASE_DATABASE_URL`
+     - `FIREBASE_PROJECT_ID` (must exactly match `NEXT_PUBLIC_FIREBASE_PROJECT_ID`)
+     - `FIREBASE_CLIENT_EMAIL` (from the same Firebase project's Service Account JSON)
+     - `FIREBASE_PRIVATE_KEY` (full PEM key with `\n` newlines preserved)
+     - `FIREBASE_DATABASE_URL` (`https://<project>-default-rtdb.<region>.firebasedatabase.app`)
      - `GEMINI_API_KEY`
      - `GEMINI_MODEL=gemini-2.5-flash`
      - `SESSION_SECRET` (32+ random characters)
-4. Add your Vercel production domain to **Firebase Authentication → Settings → Authorized domains**.
-5. Deploy and verify `/api/health`, `/`, `/markets`, `/netback`, `/fpo`, `/buyers`, `/orders`, and `/advisor`.
+4. Add your Vercel production domain (`mandisetu-beta.vercel.app`) to **Firebase Console → Authentication → Settings → Authorized domains** (so both desktop popup and mobile `signInWithRedirect` succeed).
+5. Deploy and verify `/api/health` (`firebaseAuthAndRtdb: true`, `projectIdsMatch: true`), `/login`, `/`, `/markets`, `/netback`, `/fpo`, `/buyers`, `/orders`, and `/advisor`.
 
 ## 3. Pre-Deployment Verification Checklist
 - `npm run typecheck` passes

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   createUserWithEmailAndPassword,
@@ -104,6 +104,8 @@ export default function LoginPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
+  const redirectProcessedRef = useRef(false);
+  const authInFlightRef = useRef(false);
 
   const isSignUp = view === "signup";
 
@@ -124,60 +126,95 @@ export default function LoginPage() {
     }
     void initFirebaseAnalyticsIfSupported();
     const auth = fb.auth;
-    void (async () => {
-      try {
-        const redirectRes = await getRedirectResult(auth);
-        if (redirectRes?.user && active) {
-          const savedRole = sessionStorage.getItem("mandisetu_pending_role");
-          sessionStorage.removeItem("mandisetu_pending_role");
-          const resolvedRole: SelectableRole =
-            savedRole === "fpo_manager" || savedRole === "buyer"
-              ? savedRole
-              : "farmer";
-          const idToken = await redirectRes.user.getIdToken(true);
-          const currentLocale =
-            typeof document !== "undefined" && document.documentElement.lang
-              ? document.documentElement.lang
-              : "mr";
-          const res = await fetch("/api/auth/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              mode: "firebase",
-              idToken,
-              role: resolvedRole,
-              displayName: redirectRes.user.displayName || undefined,
-              district,
-              preferredLocale: currentLocale,
-            }),
-          });
-          if (res.ok) {
-            const data = (await res.json()) as {
-              actor?: { role?: UserRole; approvalStatus?: ApprovalStatus } | null;
-            };
-            setStatusMsg("Signed in! Opening your workspace...");
-            await refreshSession();
-            window.location.assign(
-              getRoleLandingRoute(
-                data.actor?.role ?? resolvedRole,
-                data.actor?.approvalStatus
-              )
-            );
-          } else {
-            setStatusMsg(null);
-            const err = (await res.json()) as { error?: { message?: string } };
-            setErrorMsg(err.error?.message ?? "Failed to create server session.");
+
+    if (!redirectProcessedRef.current) {
+      redirectProcessedRef.current = true;
+      void (async () => {
+        try {
+          const redirectRes = await getRedirectResult(auth);
+          if (redirectRes?.user && active) {
+            authInFlightRef.current = true;
+            setBusy(true);
+            setStatusMsg("Verifying secure session with server...");
+            const savedRole = sessionStorage.getItem("mandisetu_pending_role");
+            const savedOrg = sessionStorage.getItem("mandisetu_pending_org");
+            sessionStorage.removeItem("mandisetu_pending_role");
+            sessionStorage.removeItem("mandisetu_pending_org");
+            const resolvedRole: SelectableRole =
+              savedRole === "fpo_manager" || savedRole === "buyer"
+                ? savedRole
+                : "farmer";
+            if (savedOrg) {
+              setOrgName(savedOrg);
+            }
+            const idToken = await redirectRes.user.getIdToken(true);
+            const currentLocale =
+              typeof document !== "undefined" && document.documentElement.lang
+                ? document.documentElement.lang
+                : "mr";
+            const res = await fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                mode: "firebase",
+                idToken,
+                role: resolvedRole,
+                displayName: redirectRes.user.displayName || undefined,
+                district,
+                preferredLocale: currentLocale,
+                ...(resolvedRole === "fpo_manager"
+                  ? {
+                      fpoApplication: {
+                        orgName:
+                          savedOrg?.trim() ||
+                          `${redirectRes.user.displayName || "Applicant"} FPO`,
+                        district,
+                      },
+                    }
+                  : {}),
+                ...(resolvedRole === "buyer"
+                  ? {
+                      buyerApplication: {
+                        businessName:
+                          savedOrg?.trim() ||
+                          `${redirectRes.user.displayName || "Applicant"} Traders`,
+                        district,
+                      },
+                    }
+                  : {}),
+              }),
+            });
+            if (res.ok) {
+              const data = (await res.json()) as {
+                actor?: { role?: UserRole; approvalStatus?: ApprovalStatus } | null;
+              };
+              setStatusMsg("Signed in! Opening your workspace...");
+              await refreshSession();
+              window.location.assign(
+                getRoleLandingRoute(
+                  data.actor?.role ?? resolvedRole,
+                  data.actor?.approvalStatus
+                )
+              );
+            } else {
+              setStatusMsg(null);
+              const err = (await res.json()) as { error?: { message?: string } };
+              setErrorMsg(err.error?.message ?? "Failed to create server session.");
+            }
           }
+        } catch (err) {
+          if (active) {
+            setStatusMsg(null);
+            setErrorMsg(
+              err instanceof Error ? err.message : "Google redirect sign-in failed."
+            );
+          }
+        } finally {
+          authInFlightRef.current = false;
+          if (active) setBusy(false);
         }
-      } catch (err) {
-        if (active) {
-          setStatusMsg(null);
-          setErrorMsg(
-            err instanceof Error ? err.message : "Google redirect sign-in failed."
-          );
-        }
-      }
-    })();
+      })();
+    }
 
     const unsub = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
@@ -323,13 +360,19 @@ export default function LoginPage() {
     setShowRedirectFallback(false);
     const fb = getFirebaseClient();
     if (!fb.configured || !fb.auth) return;
+    authInFlightRef.current = true;
     setBusy(true);
     try {
       sessionStorage.setItem("mandisetu_pending_role", selectedRole);
+      if (orgName.trim()) {
+        sessionStorage.setItem("mandisetu_pending_org", orgName.trim());
+      }
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       await signInWithRedirect(fb.auth, provider);
     } catch (err) {
+      authInFlightRef.current = false;
+      setStatusMsg(null);
       setErrorMsg(
         err instanceof Error ? err.message : "Google Redirect Sign-In failed."
       );
@@ -338,16 +381,19 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (authInFlightRef.current) return;
     setErrorMsg(null);
     setStatusMsg(null);
     setShowRedirectFallback(false);
     const fb = getFirebaseClient();
     if (!fb.configured || !fb.auth) return;
+    authInFlightRef.current = true;
     setBusy(true);
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       const cred = await signInWithPopup(fb.auth, provider);
+      setStatusMsg("Verifying secure session with server...");
       await finishLoginAndRedirect(
         cred.user,
         cred.user.displayName || "MandiSetu User",
@@ -363,6 +409,7 @@ export default function LoginPage() {
         await handleGoogleRedirectSignIn();
         return;
       }
+      setStatusMsg(null);
       if (msg.includes("auth/popup-closed-by-user")) {
         setShowRedirectFallback(true);
         setErrorMsg(
@@ -376,6 +423,7 @@ export default function LoginPage() {
         setErrorMsg(msg);
       }
     } finally {
+      authInFlightRef.current = false;
       setBusy(false);
     }
   };

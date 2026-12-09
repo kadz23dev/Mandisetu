@@ -11,8 +11,18 @@ function cleanEnv(val: string | undefined): string {
   return (val ?? "").trim().replace(/^["']|["']$/g, "");
 }
 
-function normalizePrivateKey(raw: string | undefined): string {
-  return cleanEnv(raw).replace(/\\n/g, "\n");
+export function normalizePrivateKey(raw: string | undefined): string {
+  return cleanEnv(raw).replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n");
+}
+
+export interface FirebaseAdminDiagnostics {
+  hasProjectId: boolean;
+  hasClientEmail: boolean;
+  hasPrivateKey: boolean;
+  hasValidPrivateKeyPem: boolean;
+  hasDatabaseUrl: boolean;
+  projectIdsMatch: boolean;
+  initFailed: boolean;
 }
 
 export function getFirebaseProjectMismatch(): string | null {
@@ -24,13 +34,29 @@ export function getFirebaseProjectMismatch(): string | null {
   return null;
 }
 
-export function isFirebaseAdminConfigured(): boolean {
+export function getFirebaseAdminDiagnostics(): FirebaseAdminDiagnostics {
   const pk = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
+  const adminProj = cleanEnv(process.env.FIREBASE_PROJECT_ID);
+  const publicProj = cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID);
+  return {
+    hasProjectId: Boolean(adminProj),
+    hasClientEmail: Boolean(cleanEnv(process.env.FIREBASE_CLIENT_EMAIL)),
+    hasPrivateKey: Boolean(cleanEnv(process.env.FIREBASE_PRIVATE_KEY)),
+    hasValidPrivateKeyPem:
+      pk.includes("BEGIN PRIVATE KEY") && pk.includes("END PRIVATE KEY"),
+    hasDatabaseUrl: Boolean(normalizeRtdbRootUrl(process.env.FIREBASE_DATABASE_URL)),
+    projectIdsMatch: !adminProj || !publicProj || adminProj === publicProj,
+    initFailed: adminInitFailed,
+  };
+}
+
+export function isFirebaseAdminConfigured(): boolean {
+  const diag = getFirebaseAdminDiagnostics();
   return Boolean(
-    cleanEnv(process.env.FIREBASE_PROJECT_ID) &&
-      cleanEnv(process.env.FIREBASE_CLIENT_EMAIL) &&
-      pk.includes("BEGIN PRIVATE KEY") &&
-      normalizeRtdbRootUrl(process.env.FIREBASE_DATABASE_URL)
+    diag.hasProjectId &&
+      diag.hasClientEmail &&
+      diag.hasValidPrivateKeyPem &&
+      diag.hasDatabaseUrl
   );
 }
 

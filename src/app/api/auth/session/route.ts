@@ -9,6 +9,7 @@ import type {
 } from "@/domain/types";
 import {
   getFirebaseAdmin,
+  getFirebaseAdminDiagnostics,
   getFirebaseProjectMismatch,
   isFirebaseAdminConfigured,
 } from "@/lib/firebase/admin";
@@ -107,10 +108,25 @@ export async function POST(request: Request) {
   if (parsed.data.mode === "firebase") {
     const admin = getFirebaseAdmin();
     if (!admin.configured || !admin.auth || !admin.db) {
+      const diag = getFirebaseAdminDiagnostics();
+      console.error("[auth/session]", { stage: "admin_init", diagnostics: diag });
       return apiError(
-        400,
-        "VALIDATION_ERROR",
-        "Firebase Admin SDK is not configured on this server."
+        503,
+        "INTERNAL_ERROR",
+        "Firebase Admin SDK is not configured on this server. Check FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY, and FIREBASE_DATABASE_URL."
+      );
+    }
+
+    const projectMismatch = getFirebaseProjectMismatch();
+    if (projectMismatch) {
+      console.error("[auth/session]", {
+        stage: "project_mismatch",
+        diagnostics: getFirebaseAdminDiagnostics(),
+      });
+      return apiError(
+        500,
+        "INTERNAL_ERROR",
+        "Firebase project mismatch between client and server configuration."
       );
     }
 

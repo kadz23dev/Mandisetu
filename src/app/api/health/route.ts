@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { isFirebaseAdminConfigured } from "@/lib/firebase/admin";
+import {
+  getFirebaseAdminDiagnostics,
+  isFirebaseAdminConfigured,
+} from "@/lib/firebase/admin";
 import { isFirebaseClientConfigured } from "@/lib/firebase/config";
 
 export async function GET() {
@@ -9,6 +12,7 @@ export async function GET() {
     integrations: {
       firebaseAuthAndRtdb:
         isFirebaseAdminConfigured() && isFirebaseClientConfigured(),
+      firebaseDiagnostics: getFirebaseAdminDiagnostics(),
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       liveMarketDataConfigured: Boolean(
         process.env.MARKET_DATA_API_KEY &&
