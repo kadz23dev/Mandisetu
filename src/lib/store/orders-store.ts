@@ -14,6 +14,10 @@ import type {
   WeighmentRecord,
 } from "@/domain/types";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import {
+  listLotContributorUserIds,
+  publishRealtimeEvents,
+} from "@/lib/realtime/publisher";
 import type { AuthenticatedActor } from "@/lib/security/auth-guard";
 import {
   appendAudit,
@@ -234,6 +238,24 @@ export async function acceptBuyerOfferAtomic(
       action: "OFFER_ACCEPTED",
       summary: `Accepted offer ${offer.id} creating order ${order.id}.`,
     });
+    const contributors = await listLotContributorUserIds(lot.id);
+    await publishRealtimeEvents({
+      buyerOrgIds: [order.buyerOrgId],
+      fpoIds: [order.fpoId],
+      userIds: contributors,
+      marketplace: true,
+      event: {
+        type: "OFFER_ACCEPTED",
+        entityType: "order",
+        entityId: order.id,
+        actorRole: actor.role,
+        title: "Buyer offer accepted",
+        message: `Offer accepted for ${lot.title}; order ${order.id} confirmed.`,
+        href: "/orders",
+        commodityId: lot.commodityId,
+        lotId: lot.id,
+      },
+    });
     return { ok: true, order, offer: acceptedOffer };
   }
 
@@ -277,6 +299,24 @@ export async function acceptBuyerOfferAtomic(
       entityId: order.id,
       action: "OFFER_ACCEPTED",
       summary: `Accepted offer ${offer.id} creating order ${order.id}.`,
+    });
+    const contributors = await listLotContributorUserIds(lot.id);
+    await publishRealtimeEvents({
+      buyerOrgIds: [order.buyerOrgId],
+      fpoIds: [order.fpoId],
+      userIds: contributors,
+      marketplace: true,
+      event: {
+        type: "OFFER_ACCEPTED",
+        entityType: "order",
+        entityId: order.id,
+        actorRole: actor.role,
+        title: "Buyer offer accepted",
+        message: `Offer accepted for ${lot.title}; order ${order.id} confirmed.`,
+        href: "/orders",
+        commodityId: lot.commodityId,
+        lotId: lot.id,
+      },
     });
     return { ok: true, order, offer: acceptedOffer };
   });
@@ -427,6 +467,23 @@ export async function transitionOrderStatus(
       action: "ORDER_STATUS_CHANGED",
       summary: `Order ${orderId} moved ${res.event.fromStatus} -> ${toStatus}.`,
     });
+    const contributors = await listLotContributorUserIds(res.order.lotId);
+    await publishRealtimeEvents({
+      buyerOrgIds: [res.order.buyerOrgId],
+      fpoIds: [res.order.fpoId],
+      userIds: contributors,
+      event: {
+        type: "ORDER_STATUS_UPDATED",
+        entityType: "order",
+        entityId: orderId,
+        actorRole: actor.role,
+        title: "Order status updated",
+        message: `Order ${orderId} (${res.order.lotTitle}) moved to ${toStatus.replace(/_/g, " ")}.`,
+        href: "/orders",
+        commodityId: res.order.commodityId,
+        lotId: res.order.lotId,
+      },
+    });
     return res;
   }
 
@@ -446,6 +503,23 @@ export async function transitionOrderStatus(
       entityId: orderId,
       action: "ORDER_STATUS_CHANGED",
       summary: `Order ${orderId} moved ${res.event.fromStatus} -> ${toStatus}.`,
+    });
+    const contributors = await listLotContributorUserIds(res.order.lotId);
+    await publishRealtimeEvents({
+      buyerOrgIds: [res.order.buyerOrgId],
+      fpoIds: [res.order.fpoId],
+      userIds: contributors,
+      event: {
+        type: "ORDER_STATUS_UPDATED",
+        entityType: "order",
+        entityId: orderId,
+        actorRole: actor.role,
+        title: "Order status updated",
+        message: `Order ${orderId} (${res.order.lotTitle}) moved to ${toStatus.replace(/_/g, " ")}.`,
+        href: "/orders",
+        commodityId: res.order.commodityId,
+        lotId: res.order.lotId,
+      },
     });
     return res;
   });
@@ -484,6 +558,23 @@ export async function recordOrderWeighment(
       action: "WEIGHMENT_RECORDED",
       summary: `Recorded ${created.length} weighment slip(s) for order ${orderId}.`,
     });
+    const weighedUsers = created.map((w) => w.farmerUserId);
+    await publishRealtimeEvents({
+      fpoIds: [order.fpoId],
+      buyerOrgIds: [order.buyerOrgId],
+      userIds: weighedUsers,
+      event: {
+        type: "WEIGHMENT_RECORDED",
+        entityType: "weighment",
+        entityId: orderId,
+        actorRole: actor.role,
+        title: "Actual weighment recorded",
+        message: `Weighment slip recorded for order ${orderId} (${order.lotTitle}).`,
+        href: "/orders#weighment",
+        commodityId: order.commodityId,
+        lotId: order.lotId,
+      },
+    });
     return { ok: true, weighments: created };
   }
 
@@ -506,6 +597,23 @@ export async function recordOrderWeighment(
       entityId: orderId,
       action: "WEIGHMENT_RECORDED",
       summary: `Recorded ${created.length} weighment slip(s) for order ${orderId}.`,
+    });
+    const weighedUsers = created.map((w) => w.farmerUserId);
+    await publishRealtimeEvents({
+      fpoIds: [order.fpoId],
+      buyerOrgIds: [order.buyerOrgId],
+      userIds: weighedUsers,
+      event: {
+        type: "WEIGHMENT_RECORDED",
+        entityType: "weighment",
+        entityId: orderId,
+        actorRole: actor.role,
+        title: "Actual weighment recorded",
+        message: `Weighment slip recorded for order ${orderId} (${order.lotTitle}).`,
+        href: "/orders#weighment",
+        commodityId: order.commodityId,
+        lotId: order.lotId,
+      },
     });
     return { ok: true, weighments: created };
   });
@@ -587,6 +695,23 @@ export async function recordOrderSettlement(
       action: "SETTLEMENT_RECONCILED",
       summary: `Reconciled ₹${(summary.totalNetPayablePaise / 100).toFixed(2)} across ${summary.entries.length} farmer(s).`,
     });
+    const settledFarmers = summary.entries.map((e) => e.farmerUserId);
+    await publishRealtimeEvents({
+      fpoIds: [order.fpoId],
+      buyerOrgIds: [order.buyerOrgId],
+      userIds: settledFarmers,
+      event: {
+        type: "SETTLEMENT_RECORDED",
+        entityType: "settlement",
+        entityId: orderId,
+        actorRole: actor.role,
+        title: "Order settlement recorded",
+        message: `Settlement updated for order ${orderId} (${nextStatus.replace(/_/g, " ")}).`,
+        href: "/orders",
+        commodityId: order.commodityId,
+        lotId: order.lotId,
+      },
+    });
     return { ok: true, entries: summary.entries };
   }
 
@@ -639,6 +764,23 @@ export async function recordOrderSettlement(
       entityId: orderId,
       action: "SETTLEMENT_RECONCILED",
       summary: `Reconciled ₹${(summary.totalNetPayablePaise / 100).toFixed(2)} across ${summary.entries.length} farmer(s).`,
+    });
+    const settledFarmers = summary.entries.map((e) => e.farmerUserId);
+    await publishRealtimeEvents({
+      fpoIds: [order.fpoId],
+      buyerOrgIds: [order.buyerOrgId],
+      userIds: settledFarmers,
+      event: {
+        type: "SETTLEMENT_RECORDED",
+        entityType: "settlement",
+        entityId: orderId,
+        actorRole: actor.role,
+        title: "Order settlement recorded",
+        message: `Settlement updated for order ${orderId} (${nextStatus.replace(/_/g, " ")}).`,
+        href: "/orders",
+        commodityId: order.commodityId,
+        lotId: order.lotId,
+      },
     });
     return { ok: true, entries: summary.entries };
   });

@@ -13,6 +13,7 @@ import type {
   WeightUnit,
 } from "@/domain/types";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import { publishRealtimeEvents } from "@/lib/realtime/publisher";
 import type { AuthenticatedActor } from "@/lib/security/auth-guard";
 import {
   appendAudit,
@@ -132,6 +133,20 @@ export async function createFarmerPledge(
     action: "PLEDGE_CREATED",
     summary: `Pledged ${pledge.availableQuantity} ${pledge.unit} of ${pledge.commodityId} (${pledge.grade}).`,
   });
+  await publishRealtimeEvents({
+    userIds: [actor.uid],
+    fpoIds: [input.fpoId],
+    event: {
+      type: "PLEDGE_CREATED",
+      entityType: "pledge",
+      entityId: pledge.id,
+      actorRole: actor.role,
+      title: "New produce pledge submitted",
+      message: `${pledge.availableQuantity} ${pledge.unit} of ${pledge.commodityId} (${pledge.grade}) pledged.`,
+      href: "/fpo#pledges",
+      commodityId: pledge.commodityId,
+    },
+  });
   return pledge;
 }
 
@@ -171,6 +186,20 @@ export async function cancelFarmerPledge(
     const check = validateCancelEligibility(actor, snap.val() as FarmerPledge | null);
     if (!check.ok) return check;
     await ref.set(stripUndefined(check.pledge));
+    await publishRealtimeEvents({
+      userIds: [check.pledge.farmerUserId],
+      fpoIds: [check.pledge.fpoId],
+      event: {
+        type: "PLEDGE_CANCELLED",
+        entityType: "pledge",
+        entityId: pledgeId,
+        actorRole: actor.role,
+        title: "Pledge cancelled",
+        message: `Pledge ${pledgeId} (${check.pledge.commodityId}) was cancelled.`,
+        href: "/fpo#pledges",
+        commodityId: check.pledge.commodityId,
+      },
+    });
     return check;
   }
 
@@ -324,6 +353,20 @@ export async function createCollectiveLot(
     action: "LOT_CREATED",
     summary: `Created collective lot "${lot.title}" (${lot.targetQuantity} ${lot.unit}).`,
   });
+  await publishRealtimeEvents({
+    fpoIds: [fpoId],
+    event: {
+      type: "LOT_CREATED",
+      entityType: "lot",
+      entityId: lot.id,
+      actorRole: actor.role,
+      title: "New collective lot created",
+      message: `${lot.title} (${lot.targetQuantity} ${lot.unit}) created for ${lot.commodityId}.`,
+      href: "/fpo#lots",
+      commodityId: lot.commodityId,
+      lotId: lot.id,
+    },
+  });
   return lot;
 }
 
@@ -427,6 +470,22 @@ export async function allocatePledgeToLotAtomic(
     if (readiness.isReadyForOffer && lot.status === "collecting") {
       await db.ref(`collective_lots/${lot.id}/status`).set("ready");
     }
+    await publishRealtimeEvents({
+      userIds: [updatedPledge.farmerUserId],
+      fpoIds: [lot.fpoId],
+      marketplace: readiness.isReadyForOffer || lot.status === "offered",
+      event: {
+        type: "LOT_ALLOCATED",
+        entityType: "lot",
+        entityId: lotId,
+        actorRole: actor.role,
+        title: "Produce allocated to collective lot",
+        message: `${requestedQuantity} ${lot.unit} allocated to ${lot.title} (${readiness.readinessPercent}% ready).`,
+        href: "/pledges",
+        commodityId: lot.commodityId,
+        lotId,
+      },
+    });
     return { ok: true, allocation, readiness };
   }
 
@@ -539,6 +598,20 @@ export async function decideFarmerPledge(
       action: decision === "accepted" ? "PLEDGE_APPROVED" : "PLEDGE_REJECTED",
       summary: `${decision.toUpperCase()} pledge ${pledgeId}${reason ? `: ${reason}` : ""}`,
     });
+    await publishRealtimeEvents({
+      userIds: [res.pledge.farmerUserId],
+      fpoIds: [res.pledge.fpoId],
+      event: {
+        type: "PLEDGE_DECISION",
+        entityType: "pledge",
+        entityId: pledgeId,
+        actorRole: actor.role,
+        title: decision === "accepted" ? "FPO accepted your pledge" : "Pledge update from FPO",
+        message: `Your ${res.pledge.commodityId} pledge (${res.pledge.availableQuantity} ${res.pledge.unit}) was ${decision}.`,
+        href: "/pledges",
+        commodityId: res.pledge.commodityId,
+      },
+    });
     return res;
   }
 
@@ -556,6 +629,20 @@ export async function decideFarmerPledge(
       entityId: pledgeId,
       action: decision === "accepted" ? "PLEDGE_APPROVED" : "PLEDGE_REJECTED",
       summary: `${decision.toUpperCase()} pledge ${pledgeId}${reason ? `: ${reason}` : ""}`,
+    });
+    await publishRealtimeEvents({
+      userIds: [res.pledge.farmerUserId],
+      fpoIds: [res.pledge.fpoId],
+      event: {
+        type: "PLEDGE_DECISION",
+        entityType: "pledge",
+        entityId: pledgeId,
+        actorRole: actor.role,
+        title: decision === "accepted" ? "FPO accepted your pledge" : "Pledge update from FPO",
+        message: `Your ${res.pledge.commodityId} pledge (${res.pledge.availableQuantity} ${res.pledge.unit}) was ${decision}.`,
+        href: "/pledges",
+        commodityId: res.pledge.commodityId,
+      },
     });
     return res;
   });
@@ -609,6 +696,21 @@ export async function publishCollectiveLot(
       action: "LOT_PUBLISHED",
       summary: `Published collective lot "${res.lot.title}" to reviewed buyers.`,
     });
+    await publishRealtimeEvents({
+      fpoIds: [res.lot.fpoId],
+      marketplace: true,
+      event: {
+        type: "LOT_PUBLISHED",
+        entityType: "lot",
+        entityId: lotId,
+        actorRole: actor.role,
+        title: "New collective lot published",
+        message: `${res.lot.title} (${res.lot.targetQuantity} ${res.lot.unit}) is now open for buyer offers.`,
+        href: "/buyers#browse",
+        commodityId: res.lot.commodityId,
+        lotId,
+      },
+    });
     return res;
   }
 
@@ -626,6 +728,21 @@ export async function publishCollectiveLot(
       entityId: lotId,
       action: "LOT_PUBLISHED",
       summary: `Published collective lot "${res.lot.title}" to reviewed buyers.`,
+    });
+    await publishRealtimeEvents({
+      fpoIds: [res.lot.fpoId],
+      marketplace: true,
+      event: {
+        type: "LOT_PUBLISHED",
+        entityType: "lot",
+        entityId: lotId,
+        actorRole: actor.role,
+        title: "New collective lot published",
+        message: `${res.lot.title} (${res.lot.targetQuantity} ${res.lot.unit}) is now open for buyer offers.`,
+        href: "/buyers#browse",
+        commodityId: res.lot.commodityId,
+        lotId,
+      },
     });
     return res;
   });

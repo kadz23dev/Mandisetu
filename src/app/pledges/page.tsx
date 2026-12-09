@@ -11,6 +11,7 @@ import type {
 import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeUpdates";
 
 interface LotWithReadiness {
   lot: CollectiveLot;
@@ -69,6 +70,8 @@ export default function FarmerPledgesPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useRealtimeRefresh(loadData);
 
   const handleSubmitPledge = async (e: React.FormEvent) => {
     e.preventDefault();

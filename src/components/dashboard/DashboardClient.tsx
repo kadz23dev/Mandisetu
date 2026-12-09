@@ -2,6 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeUpdates";
 import {
   ArrowRight,
   BarChart3,
@@ -53,6 +55,8 @@ export function DashboardClient({
   aiSummaryTextByLocale,
 }: DashboardProps) {
   const { locale, t, actor } = useAppContext();
+  const router = useRouter();
+  useRealtimeRefresh(() => router.refresh());
 
   const bestOption = rankedOptions[0];
   const aiSummary =

@@ -34,6 +34,7 @@ import type { LocaleCode } from "@/domain/types";
 import { AuthRoleModal } from "@/components/auth/AuthRoleModal";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 import { LANGUAGES } from "@/lib/i18n/translations";
+import { useRealtimeChannel } from "@/lib/realtime/useRealtimeUpdates";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -43,6 +44,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [activeHash, setActiveHash] = useState("#dashboard");
+  const { connectionState, notifications, unreadCount, markAllRead } =
+    useRealtimeChannel(actor);
 
   useEffect(() => {
     const syncHash = () => {
@@ -365,24 +368,107 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </select>
               </div>
 
+              <span
+                role="status"
+                aria-label={`Realtime connection status: ${connectionState}`}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-bold ${
+                  connectionState === "live"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                    : connectionState === "reconnecting"
+                      ? "border-amber-300 bg-amber-50 text-amber-950"
+                      : connectionState === "offline"
+                        ? "border-red-300 bg-red-50 text-red-900"
+                        : "border-[#D8D3C4] bg-white text-[#4B574B]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${
+                    connectionState === "live"
+                      ? "bg-emerald-600"
+                      : connectionState === "reconnecting"
+                        ? "bg-amber-500"
+                        : connectionState === "offline"
+                          ? "bg-red-600"
+                          : "bg-neutral-400"
+                  }`}
+                />
+                <span>
+                  {connectionState === "live"
+                    ? "Live"
+                    : connectionState === "reconnecting"
+                      ? "Reconnecting"
+                      : connectionState === "offline"
+                        ? "Offline"
+                        : "Demo"}
+                </span>
+              </span>
+
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setNotifOpen((v) => !v)}
-                  aria-label="Notifications"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D8D3C4] bg-white text-[#182218] hover:bg-[#EBF3EB]"
+                  aria-label={`Notifications (${unreadCount} unread)`}
+                  className="relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D8D3C4] bg-white text-[#182218] hover:bg-[#EBF3EB]"
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#1B5E20] px-1 text-[10px] font-bold text-white tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-lg z-40">
-                    <p className="text-xs font-bold text-[#153F18]">
-                      Recent Alerts (Demo)
-                    </p>
-                    <ul className="mt-2 space-y-2 text-xs text-[#4B574B]">
-                      <li>• FreshChain Traders submitted ₹2,680/qtl offer on Pune Onion Lot.</li>
-                      <li>• Sahyadri FPO Onion Lot reached 75/100 quintals.</li>
-                    </ul>
+                  <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-lg z-40">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#F0ECE1] pb-2">
+                      <p className="text-xs font-bold text-[#153F18]">
+                        Live Notifications ({notifications.length})
+                      </p>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="text-[11px] font-bold text-[#1B5E20] hover:underline"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    {notifications.length === 0 ? (
+                      <p className="mt-3 text-xs text-[#4B574B]">
+                        {connectionState === "demo"
+                          ? "Demo mode active. Sign in with Firebase for live cross-user updates."
+                          : "Listening for real-time updates on your account."}
+                      </p>
+                    ) : (
+                      <ul className="mt-2 max-h-72 space-y-2 overflow-y-auto text-xs">
+                        {notifications.slice(0, 12).map((n) => (
+                          <li
+                            key={n.id}
+                            className={`rounded-xl border p-2.5 ${
+                              n.read
+                                ? "border-[#ECE7DA] bg-[#FAF8F3]"
+                                : "border-[#1B5E20]/30 bg-[#F7FAF7]"
+                            }`}
+                          >
+                            <Link
+                              href={n.href}
+                              onClick={() => setNotifOpen(false)}
+                              className="block"
+                            >
+                              <p className="font-bold text-[#153F18]">{n.title}</p>
+                              <p className="mt-0.5 text-[#4B574B]">{n.message}</p>
+                              <p className="mt-1 text-[10px] text-[#6B756B]">
+                                {new Date(n.timestamp).toLocaleTimeString("en-IN", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </p>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
               </div>

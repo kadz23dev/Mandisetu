@@ -19,6 +19,7 @@ import { BuyerBrowseLots } from "@/components/buyers/BuyerBrowseLots";
 import { BuyerDashboardOverview } from "@/components/buyers/BuyerDashboardOverview";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeUpdates";
 
 function reviewBadgeStyle(status: BuyerReviewStatus): string {
   switch (status) {
@@ -127,6 +128,8 @@ export default function BuyersPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useRealtimeRefresh(loadData);
 
   const handleSubmitOffer = async (e: React.FormEvent) => {
     e.preventDefault();

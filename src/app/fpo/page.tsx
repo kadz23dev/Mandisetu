@@ -28,6 +28,7 @@ import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeUpdates";
 
 interface LotWithReadiness {
   lot: CollectiveLot;
@@ -122,6 +123,8 @@ export default function FpoCollectivePage() {
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  useRealtimeRefresh(loadWorkspace);
 
   const handleCreatePledge = async (e: React.FormEvent) => {
     e.preventDefault();

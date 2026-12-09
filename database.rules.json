@@ -159,6 +159,35 @@
           ".write": "auth != null && auth.uid === $uid && !data.exists()"
         }
       }
+    },
+
+    "realtime": {
+      "user_events": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+          ".write": false,
+          ".indexOn": ["timestamp"]
+        }
+      },
+      "fpo_events": {
+        "$fpoId": {
+          ".read": "auth != null && ((root.child('fpo_members/' + $fpoId + '/' + auth.uid).exists() && root.child('users/' + auth.uid + '/approvalStatus').val() === 'active') || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+          ".write": false,
+          ".indexOn": ["timestamp"]
+        }
+      },
+      "buyer_events": {
+        "$buyerOrgId": {
+          ".read": "auth != null && ((root.child('buyer_members/' + $buyerOrgId + '/' + auth.uid).exists() && root.child('users/' + auth.uid + '/approvalStatus').val() === 'active') || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+          ".write": false,
+          ".indexOn": ["timestamp"]
+        }
+      },
+      "marketplace_events": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/approvalStatus').val() === 'active'",
+        ".write": false,
+        ".indexOn": ["timestamp"]
+      }
     }
   }
 }

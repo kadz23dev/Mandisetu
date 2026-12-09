@@ -9,6 +9,10 @@ import type {
   WeightUnit,
 } from "@/domain/types";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import {
+  listLotContributorUserIds,
+  publishRealtimeEvents,
+} from "@/lib/realtime/publisher";
 import type { AuthenticatedActor } from "@/lib/security/auth-guard";
 import {
   appendAudit,
@@ -286,6 +290,20 @@ export async function createBuyerRequirement(
 
   if (admin.configured && admin.db) {
     await admin.db.ref(`buyer_requirements/${req.id}`).set(stripUndefined(req));
+    await publishRealtimeEvents({
+      buyerOrgIds: [buyerOrgId],
+      marketplace: true,
+      event: {
+        type: "REQUIREMENT_CREATED",
+        entityType: "requirement",
+        entityId: req.id,
+        actorRole: actor.role,
+        title: "New buyer purchase requirement",
+        message: `${req.buyerName} seeks ${req.quantityTargetQuintal} qtl of ${req.commodityId} (${req.varietySpec}).`,
+        href: "/buyers#requirements",
+        commodityId: req.commodityId,
+      },
+    });
   } else {
     getMemoryStore().buyerRequirements.unshift(req);
   }
@@ -373,6 +391,23 @@ export async function submitBuyerOffer(
     action: "OFFER_SUBMITTED",
     summary: `Submitted offer ${offer.id} for lot ${lotId} at ${offer.pricePerUnitPaise} paise/${offer.unit}.`,
   });
+  const contributors = await listLotContributorUserIds(lotId);
+  await publishRealtimeEvents({
+    fpoIds: [lot.fpoId],
+    buyerOrgIds: [buyerOrgId],
+    userIds: contributors,
+    event: {
+      type: "OFFER_SUBMITTED",
+      entityType: "offer",
+      entityId: offer.id,
+      actorRole: actor.role,
+      title: "New buyer offer received",
+      message: `${offer.buyerName} offered on ${lot.title} for ${offer.quantity} ${offer.unit}.`,
+      href: "/buyers#offers",
+      commodityId: lot.commodityId,
+      lotId,
+    },
+  });
   return { ok: true, offer };
 }
 
@@ -406,6 +441,20 @@ export async function rejectBuyerOffer(
       action: "OFFER_REJECTED",
       summary: `Rejected buyer offer ${offerId}${reason ? `: ${reason}` : ""}`,
     });
+    await publishRealtimeEvents({
+      fpoIds: [lot.fpoId],
+      buyerOrgIds: [offer.buyerOrgId],
+      event: {
+        type: "OFFER_REJECTED",
+        entityType: "offer",
+        entityId: offerId,
+        actorRole: actor.role,
+        title: "Buyer offer rejected",
+        message: `Offer ${offerId} on ${lot.title} was rejected by FPO.`,
+        href: "/buyers#offers",
+        lotId: offer.lotId,
+      },
+    });
     return { ok: true, offer: updated };
   }
 
@@ -433,6 +482,20 @@ export async function rejectBuyerOffer(
       entityId: offerId,
       action: "OFFER_REJECTED",
       summary: `Rejected buyer offer ${offerId}${reason ? `: ${reason}` : ""}`,
+    });
+    await publishRealtimeEvents({
+      fpoIds: [lot.fpoId],
+      buyerOrgIds: [offer.buyerOrgId],
+      event: {
+        type: "OFFER_REJECTED",
+        entityType: "offer",
+        entityId: offerId,
+        actorRole: actor.role,
+        title: "Buyer offer rejected",
+        message: `Offer ${offerId} on ${lot.title} was rejected by FPO.`,
+        href: "/buyers#offers",
+        lotId: offer.lotId,
+      },
     });
     return { ok: true, offer: updated };
   });
@@ -469,6 +532,22 @@ export async function withdrawBuyerOffer(
     const res = canWithdraw(snap.val() as BuyerOffer | null);
     if (!res.ok) return res;
     await ref.set(stripUndefined(res.offer));
+    const lotSnap = await admin.db.ref(`collective_lots/${res.offer.lotId}`).get();
+    const lot = lotSnap.val() as CollectiveLot | null;
+    await publishRealtimeEvents({
+      buyerOrgIds: [res.offer.buyerOrgId],
+      fpoIds: lot ? [lot.fpoId] : [],
+      event: {
+        type: "OFFER_WITHDRAWN",
+        entityType: "offer",
+        entityId: offerId,
+        actorRole: actor.role,
+        title: "Buyer offer withdrawn",
+        message: `Offer ${offerId} was withdrawn by ${res.offer.buyerName}.`,
+        href: "/buyers#offers",
+        lotId: res.offer.lotId,
+      },
+    });
     return res;
   }
 

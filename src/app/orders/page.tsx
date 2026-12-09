@@ -14,6 +14,7 @@ import type {
 import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeUpdates";
 
 export default function OrdersPage() {
   const { t, actor, firebaseConfigured, switchDemoRole } = useAppContext();
@@ -52,6 +53,8 @@ export default function OrdersPage() {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  useRealtimeRefresh(loadOrders);
 
   const handleAdvanceStatus = async (orderId: string, toStatus: OrderStatus) => {
     setError(null);
