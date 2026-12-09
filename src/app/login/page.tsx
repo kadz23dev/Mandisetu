@@ -84,7 +84,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [district, setDistrict] = useState("Pune");
+  const district = "Pune";
 
   const [marketPulse, setMarketPulse] = useState<{
     market: string;
@@ -363,9 +363,6 @@ export default function LoginPage() {
     </div>
   );
 
-  const activeRoleMeta =
-    ROLE_OPTIONS.find((r) => r.role === selectedRole) ?? ROLE_OPTIONS[0]!;
-
   return (
     <div className="min-h-screen bg-[#F7F4EC] text-[#182218] flex flex-col justify-between">
       {/* Compact Header (No unauthenticated Dashboard bypass) */}
@@ -473,50 +470,13 @@ export default function LoginPage() {
           <section
             aria-hidden={isSignUp}
             inert={isSignUp}
-            className="auth-panel auth-panel-signin p-6 sm:p-8"
+            className="auth-panel auth-panel-signin px-7 py-6 sm:px-10"
           >
-            <div className="space-y-3.5">
-              <div className="ms-tabs hidden md:flex" role="tablist" aria-label="Account access">
-                <button
-                  type="button"
-                  role="tab"
-                  tabIndex={isSignUp ? -1 : 0}
-                  aria-selected={!isSignUp}
-                  className={!isSignUp ? "active" : ""}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStatusMsg(null);
-                    setView("signin");
-                  }}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  tabIndex={isSignUp ? -1 : 0}
-                  aria-selected={isSignUp}
-                  className={isSignUp ? "active" : ""}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStatusMsg(null);
-                    setView("signup");
-                  }}
-                >
-                  Create Account
-                </button>
-              </div>
-
-              <div>
-                <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#236B3C]">
-                  Welcome Back
-                </span>
-                <h2 className="mt-1 text-2xl font-extrabold text-[#173C28]">
-                  Good to see you.
+            <div className="space-y-4">
+              <div className="text-center">
+                <h2 className="text-2xl font-extrabold text-[#173C28]">
+                  Login
                 </h2>
-                <p className="mt-0.5 text-xs text-[#4B574B]">
-                  {activeRoleMeta.label}: {activeRoleMeta.goal}
-                </p>
               </div>
 
               {clientReady && (
@@ -524,8 +484,9 @@ export default function LoginPage() {
                   <button
                     type="button"
                     disabled={busy}
+                    tabIndex={isSignUp ? -1 : 0}
                     onClick={() => void handleGoogleSignIn()}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3] disabled:opacity-50"
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3] disabled:opacity-50"
                   >
                     <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
                     <span>Continue with Google</span>
@@ -556,8 +517,8 @@ export default function LoginPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    placeholder="Email"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                   />
                 </div>
 
@@ -575,58 +536,32 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Password"
-                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-center text-xs">
                   {clientReady ? (
                     <button
                       type="button"
                       tabIndex={isSignUp ? -1 : 0}
                       onClick={() => void handlePasswordReset()}
-                      className="inline-flex items-center gap-1 font-semibold text-[#1B5E20] hover:underline"
+                      className="inline-flex items-center gap-1 font-semibold text-[#4B574B] hover:text-[#1B5E20] hover:underline"
                     >
                       <KeyRound className="h-3 w-3" aria-hidden="true" />
                       <span>Forgot password?</span>
                     </button>
-                  ) : (
-                    <span />
-                  )}
-                  <button
-                    type="button"
-                    tabIndex={isSignUp ? -1 : 0}
-                    onClick={() => setView("signup")}
-                    className="font-bold text-[#1B5E20] hover:underline md:hidden"
-                  >
-                    Create Account →
-                  </button>
+                  ) : null}
                 </div>
 
                 <button
                   type="submit"
                   disabled={busy}
                   tabIndex={isSignUp ? -1 : 0}
-                  className="min-h-[46px] w-full rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
+                  className="mx-auto block min-h-[44px] w-full max-w-[240px] rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
                 >
-                  {busy ? t.forms.loading : "Sign In"}
+                  {busy ? t.forms.loading : "Login"}
                 </button>
-
-                <p className="text-center text-xs text-[#4B574B]">
-                  New to MandiSetu?{" "}
-                  <button
-                    type="button"
-                    tabIndex={isSignUp ? -1 : 0}
-                    onClick={() => {
-                      setErrorMsg(null);
-                      setStatusMsg(null);
-                      setView("signup");
-                    }}
-                    className="font-bold text-[#1B5E20] hover:underline"
-                  >
-                    Create Account
-                  </button>
-                </p>
               </form>
 
               {!firebaseConfigured && (
@@ -641,7 +576,7 @@ export default function LoginPage() {
                         type="button"
                         tabIndex={isSignUp ? -1 : 0}
                         onClick={() => void handleQuickPreviewEnter(r.role)}
-                        className="min-h-[38px] rounded-lg border border-[#D8D3C4] bg-[#FAF8F3] px-2 text-[11px] font-bold text-[#153F18] hover:bg-[#EBF3EB]"
+                        className="min-h-[36px] rounded-lg border border-[#D8D3C4] bg-[#FAF8F3] px-2 text-[11px] font-bold text-[#153F18] hover:bg-[#EBF3EB]"
                       >
                         {t.roles[r.role]} →
                       </button>
@@ -649,11 +584,6 @@ export default function LoginPage() {
                   </div>
                 </div>
               )}
-              <div className="ms-security">
-                <span>Secure access</span>
-                <span>Privacy first</span>
-                <span>Made for agriculture</span>
-              </div>
             </div>
           </section>
 
@@ -661,63 +591,33 @@ export default function LoginPage() {
           <section
             aria-hidden={!isSignUp}
             inert={!isSignUp}
-            className="auth-panel auth-panel-signup p-6 sm:p-8"
+            className="auth-panel auth-panel-signup px-7 py-6 sm:px-10"
           >
             <div className="space-y-3">
-              <div className="ms-tabs hidden md:flex" role="tablist" aria-label="Create account access">
-                <button
-                  type="button"
-                  role="tab"
-                  tabIndex={!isSignUp ? -1 : 0}
-                  aria-selected={!isSignUp}
-                  className={!isSignUp ? "active" : ""}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStatusMsg(null);
-                    setView("signin");
-                  }}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  tabIndex={!isSignUp ? -1 : 0}
-                  aria-selected={isSignUp}
-                  className={isSignUp ? "active" : ""}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStatusMsg(null);
-                    setView("signup");
-                  }}
-                >
-                  Create Account
-                </button>
-              </div>
-
-              <div>
-                <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#236B3C]">
-                  Join MandiSetu
-                </span>
-                <h2 className="mt-1 text-2xl font-extrabold text-[#173C28]">
-                  Let&apos;s get started.
+              <div className="text-center">
+                <h2 className="text-2xl font-extrabold text-[#173C28]">
+                  Sign Up
                 </h2>
-                <p className="mt-0.5 text-xs text-[#4B574B]">
-                  {activeRoleMeta.label}: {activeRoleMeta.goal}
-                </p>
               </div>
 
               {clientReady && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  tabIndex={!isSignUp ? -1 : 0}
-                  onClick={() => void handleGoogleSignIn()}
-                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
-                >
-                  <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                  <span>Sign Up with Google</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    tabIndex={!isSignUp ? -1 : 0}
+                    onClick={() => void handleGoogleSignIn()}
+                    className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                    <span>Sign Up with Google</span>
+                  </button>
+                  <div className="flex items-center gap-2 text-[11px] text-[#4B574B]">
+                    <span className="h-px flex-1 bg-[#ECE7DA]" />
+                    <span>or use your email address</span>
+                    <span className="h-px flex-1 bg-[#ECE7DA]" />
+                  </div>
+                </>
               )}
 
               <form
@@ -728,7 +628,7 @@ export default function LoginPage() {
 
                 <div>
                   <label htmlFor="su-name" className="block text-xs font-semibold">
-                    Full Name / Organization
+                    Full name
                   </label>
                   <div className="mt-1 flex gap-1.5">
                     <input
@@ -738,8 +638,8 @@ export default function LoginPage() {
                       tabIndex={!isSignUp ? -1 : 0}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="Ramesh Patil / Sahyadri FPO"
-                      className="min-h-[42px] flex-1 rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                      placeholder="Full name"
+                      className="min-h-[40px] flex-1 rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                     />
                     <VoiceMicButton
                       ariaLabel="Speak your name"
@@ -748,42 +648,24 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="su-district"
-                      className="block text-xs font-semibold"
-                    >
-                      District
-                    </label>
-                    <input
-                      id="su-district"
-                      type="text"
-                      tabIndex={!isSignUp ? -1 : 0}
-                      value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="su-email"
-                      className="block text-xs font-semibold"
-                    >
-                      Email address
-                    </label>
-                    <input
-                      id="su-email"
-                      type="email"
-                      required
-                      tabIndex={!isSignUp ? -1 : 0}
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
-                    />
-                  </div>
+                <div>
+                  <label
+                    htmlFor="su-email"
+                    className="block text-xs font-semibold"
+                  >
+                    Email address
+                  </label>
+                  <input
+                    id="su-email"
+                    type="email"
+                    required
+                    tabIndex={!isSignUp ? -1 : 0}
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email address"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -800,8 +682,8 @@ export default function LoginPage() {
                       autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Min 6 characters"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                      placeholder="Password"
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                     />
                   </div>
                   <div>
@@ -821,7 +703,7 @@ export default function LoginPage() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirm password"
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
                     />
                   </div>
                 </div>
@@ -830,26 +712,10 @@ export default function LoginPage() {
                   type="submit"
                   disabled={busy}
                   tabIndex={!isSignUp ? -1 : 0}
-                  className="min-h-[46px] w-full rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
+                  className="mx-auto mt-1 block min-h-[44px] w-full max-w-[240px] rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
                 >
-                  {busy ? t.forms.loading : "Create Account"}
+                  {busy ? t.forms.loading : "Sign Up"}
                 </button>
-
-                <p className="text-center text-xs text-[#4B574B]">
-                  Already registered?{" "}
-                  <button
-                    type="button"
-                    tabIndex={!isSignUp ? -1 : 0}
-                    onClick={() => {
-                      setErrorMsg(null);
-                      setStatusMsg(null);
-                      setView("signin");
-                    }}
-                    className="font-bold text-[#1B5E20] hover:underline"
-                  >
-                    Login
-                  </button>
-                </p>
               </form>
 
               {fbUser && (
@@ -860,175 +726,83 @@ export default function LoginPage() {
                   </Link>
                 </p>
               )}
-
-              <div className="ms-security">
-                <span>Secure access</span>
-                <span>Privacy first</span>
-                <span>Made for agriculture</span>
-              </div>
             </div>
           </section>
 
-          {/* Desktop Sliding Overlay Panel (Smooth left <-> right sweep) */}
+          {/* Desktop Floating Inset Sliding Overlay Panel (SS 3 & 4 layout) */}
           <div className="auth-overlay-container hidden md:block">
-            <div className="auth-overlay-track">
-              <div className="auth-hero-bg absolute inset-0" aria-hidden="true" />
+            <div className="auth-overlay-frame">
+              <div className="auth-overlay-track">
+                <div className="auth-hero-bg absolute inset-0" aria-hidden="true" />
 
-              {/* Overlay Left Half — visible during Sign Up */}
-              <div
-                aria-hidden={!isSignUp}
-                inert={!isSignUp}
-                className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col justify-between p-9 text-left"
-              >
-                <div className="flex items-center gap-2 text-lg font-extrabold text-white">
-                  <Wheat className="h-5 w-5 text-emerald-200" aria-hidden="true" />
-                  <span>{t.brandName}</span>
-                </div>
-
-                <div className="ms-hero-content space-y-3" key={`hero-left-${view}`}>
-                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200">
-                    Agriculture · Intelligence · Community
-                  </span>
-                  <h2 className="text-3xl font-extrabold leading-tight">
-                    Grow together.
-                    <br />
-                    Sell smarter.
-                  </h2>
-                  <p className="text-xs leading-relaxed text-emerald-100">
-                    Join farmers, FPO managers, and reviewed buyers building a
-                    more transparent market.
-                  </p>
-                  <div className="grid gap-1.5 pt-1 text-xs text-emerald-50">
-                    <span>• Market price intelligence</span>
-                    <span>• Net realisation after costs</span>
-                    <span>• FPO collective lot pooling</span>
+                {/* Overlay Left Half — visible during Sign Up */}
+                <div
+                  aria-hidden={!isSignUp}
+                  inert={!isSignUp}
+                  className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-9 text-center"
+                >
+                  <div className="ms-hero-content space-y-4" key={`hero-left-${view}`}>
+                    <h2 className="text-3xl font-extrabold">Welcome back</h2>
+                    <p className="mx-auto max-w-[260px] text-sm leading-relaxed text-emerald-100">
+                      Login to compare net payouts, pool FPO collective lots,
+                      and track buyer settlements.
+                    </p>
+                    <button
+                      type="button"
+                      tabIndex={!isSignUp ? -1 : 0}
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setStatusMsg(null);
+                        setView("signin");
+                      }}
+                      className="min-h-[42px] rounded-full border border-white/80 px-9 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
+                    >
+                      Login
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    tabIndex={!isSignUp ? -1 : 0}
-                    onClick={() => {
-                      setErrorMsg(null);
-                      setStatusMsg(null);
-                      setView("signin");
-                    }}
-                    className="mt-3 min-h-[42px] rounded-full border-2 border-white px-7 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
-                  >
-                    Login
-                  </button>
-                </div>
 
-                <div className="ms-market-card text-white">
-                  <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] text-emerald-100">
-                    <span>MARKET PULSE</span>
-                    <span className="text-emerald-300">●</span>
-                  </div>
-                  <p className="mt-2 text-sm font-bold">
-                    {marketPulse.market} · {marketPulse.commodity}
-                  </p>
-                  <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                  <div className="mt-10 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[11px] text-emerald-50">
+                    {marketPulse.market} · {marketPulse.commodity}{" "}
                     {marketPulse.priceRupees !== null
-                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}`
+                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}/${marketPulse.unit}`
                       : "Price unavailable"}
-                    {marketPulse.priceRupees !== null && (
-                      <span className="ml-1 text-xs font-normal text-emerald-100">
-                        / {marketPulse.unit}
-                      </span>
-                    )}
-                  </p>
-                  <div className="mt-2 flex flex-wrap justify-between gap-2 text-[10px] text-emerald-100">
-                    <span>
-                      {marketPulse.isDemo
-                        ? "DEMO DATA"
-                        : marketPulse.source ?? "Source unavailable"}
-                    </span>
-                    <span>{marketPulse.observedOn ?? "Date unavailable"}</span>
+                    {marketPulse.isDemo ? " · DEMO" : ""}
                   </div>
-                  <Link
-                    href="/markets"
-                    tabIndex={!isSignUp ? -1 : 0}
-                    className="mt-2 inline-block text-xs font-semibold text-white underline-offset-2 hover:underline"
-                  >
-                    Explore markets ↗
-                  </Link>
-                </div>
-              </div>
-
-              {/* Overlay Right Half — visible during Sign In */}
-              <div
-                aria-hidden={isSignUp}
-                inert={isSignUp}
-                className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col justify-between p-9 text-left"
-              >
-                <div className="flex items-center gap-2 text-lg font-extrabold text-white">
-                  <Wheat className="h-5 w-5 text-emerald-200" aria-hidden="true" />
-                  <span>{t.brandName}</span>
                 </div>
 
-                <div className="ms-hero-content space-y-3" key={`hero-right-${view}`}>
-                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200">
-                    Agriculture · Intelligence · Community
-                  </span>
-                  <h2 className="text-3xl font-extrabold leading-tight">
-                    Better markets.
-                    <br />
-                    Better returns.
-                  </h2>
-                  <p className="text-xs leading-relaxed text-emerald-100">
-                    Your agricultural netback opportunities, FPO collective lots,
-                    and buyer offers in one place.
-                  </p>
-                  <div className="grid gap-1.5 pt-1 text-xs text-emerald-50">
-                    <span>• Market price intelligence</span>
-                    <span>• Net realisation after costs</span>
-                    <span>• FPO collective lot pooling</span>
+                {/* Overlay Right Half — visible during Sign In */}
+                <div
+                  aria-hidden={isSignUp}
+                  inert={isSignUp}
+                  className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-9 text-center"
+                >
+                  <div className="ms-hero-content space-y-4" key={`hero-right-${view}`}>
+                    <h2 className="text-3xl font-extrabold">Hello there</h2>
+                    <p className="mx-auto max-w-[260px] text-sm leading-relaxed text-emerald-100">
+                      Begin your transparent collective selling journey with
+                      MandiSetu today.
+                    </p>
+                    <button
+                      type="button"
+                      tabIndex={isSignUp ? -1 : 0}
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setStatusMsg(null);
+                        setView("signup");
+                      }}
+                      className="min-h-[42px] rounded-full border border-white/80 px-9 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
+                    >
+                      Sign Up
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    tabIndex={isSignUp ? -1 : 0}
-                    onClick={() => {
-                      setErrorMsg(null);
-                      setStatusMsg(null);
-                      setView("signup");
-                    }}
-                    className="mt-3 min-h-[42px] rounded-full border-2 border-white px-7 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
-                  >
-                    Create Account
-                  </button>
-                </div>
 
-                <div className="ms-market-card text-white">
-                  <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] text-emerald-100">
-                    <span>MARKET PULSE</span>
-                    <span className="text-emerald-300">●</span>
-                  </div>
-                  <p className="mt-2 text-sm font-bold">
-                    {marketPulse.market} · {marketPulse.commodity}
-                  </p>
-                  <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                  <div className="mt-10 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[11px] text-emerald-50">
+                    {marketPulse.market} · {marketPulse.commodity}{" "}
                     {marketPulse.priceRupees !== null
-                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}`
+                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}/${marketPulse.unit}`
                       : "Price unavailable"}
-                    {marketPulse.priceRupees !== null && (
-                      <span className="ml-1 text-xs font-normal text-emerald-100">
-                        / {marketPulse.unit}
-                      </span>
-                    )}
-                  </p>
-                  <div className="mt-2 flex flex-wrap justify-between gap-2 text-[10px] text-emerald-100">
-                    <span>
-                      {marketPulse.isDemo
-                        ? "DEMO DATA"
-                        : marketPulse.source ?? "Source unavailable"}
-                    </span>
-                    <span>{marketPulse.observedOn ?? "Date unavailable"}</span>
+                    {marketPulse.isDemo ? " · DEMO" : ""}
                   </div>
-                  <Link
-                    href="/markets"
-                    tabIndex={isSignUp ? -1 : 0}
-                    className="mt-2 inline-block text-xs font-semibold text-white underline-offset-2 hover:underline"
-                  >
-                    Explore markets ↗
-                  </Link>
                 </div>
               </div>
             </div>

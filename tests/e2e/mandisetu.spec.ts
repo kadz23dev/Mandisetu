@@ -81,10 +81,10 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
       await expect(loginPrompt).toBeVisible();
       await page.goto("/login");
       await expect(
-        page.getByRole("button", { name: "Sign In", exact: true }).first()
+        page.getByRole("button", { name: /Login|Sign In/i }).first()
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Create Account", exact: true }).first()
+        page.getByRole("button", { name: /Sign Up|Create Account/i }).first()
       ).toBeVisible();
     } else {
       await page.locator("#plg-qty").fill("10");
@@ -141,10 +141,10 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
     );
     expect(transitionDuration).toContain("0.58s");
 
-    // Switch to Create Account
+    // Switch to Sign Up
     await page
       .locator(".auth-overlay-right")
-      .getByRole("button", { name: "Create Account" })
+      .getByRole("button", { name: "Sign Up" })
       .click();
     await expect(stage).toHaveClass(/is-signup/);
 

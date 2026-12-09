@@ -1,4 +1,4 @@
-/* Smooth sliding auth card transitions matching double-panel overlay design */
+/* Smooth floating inset sliding auth card matching SS 3 & 4 */
 .auth-stage {
   position: relative;
   overflow: hidden;
@@ -7,15 +7,15 @@
 .auth-overlay-left,
 .auth-overlay-right {
   transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 400ms ease;
+    opacity 360ms ease;
   will-change: transform, opacity;
 }
 
 .auth-hero-bg {
   background:
-    radial-gradient(circle at 20% 25%, rgba(165, 214, 167, 0.24), transparent 55%),
-    radial-gradient(circle at 80% 80%, rgba(253, 230, 138, 0.18), transparent 50%),
-    linear-gradient(155deg, #0e301c 0%, #173c28 45%, #236b3c 100%);
+    radial-gradient(circle at 22% 22%, rgba(165, 214, 167, 0.24), transparent 55%),
+    radial-gradient(circle at 80% 82%, rgba(253, 230, 138, 0.16), transparent 50%),
+    linear-gradient(155deg, #0e301c 0%, #173c28 48%, #236b3c 100%);
   transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
@@ -27,55 +27,12 @@
 @keyframes ms-content-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.ms-market-card {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 15px;
-  padding: 14px 16px;
-  backdrop-filter: blur(12px);
-}
-
-.ms-tabs {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid #edf0eb;
-  margin-bottom: 14px;
-}
-
-.ms-tabs button {
-  border: 0;
-  background: none;
-  padding: 0 0 10px;
-  color: #546155;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: color 180ms ease, border-color 180ms ease;
-}
-
-.ms-tabs button.active {
-  color: #1b5e20;
-  border-color: #1b5e20;
-}
-
-.ms-security {
-  border-top: 1px solid #edf0eb;
-  margin-top: 12px;
-  padding-top: 10px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: #4b574b;
-  font-size: 11px;
 }
 
 @media (max-width: 767px) {
@@ -98,7 +55,7 @@
 @keyframes authMobileGlide {
   from {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -108,7 +65,7 @@
 
 @media (min-width: 768px) {
   .auth-stage {
-    min-height: 675px;
+    min-height: 590px;
   }
 
   .auth-panel {
@@ -117,16 +74,13 @@
     left: 0;
     width: 50%;
     height: 100%;
-    overflow-y: auto;
+    overflow-y: hidden;
     display: flex;
     flex-direction: column;
+    justify-content: center;
     transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 360ms ease;
     will-change: transform, opacity;
-  }
-
-  .auth-panel > div {
-    margin: auto 0;
   }
 
   .auth-panel-signin {
@@ -144,7 +98,7 @@
     z-index: 10;
     pointer-events: none;
     transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 220ms ease;
+      opacity 200ms ease;
   }
 
   .auth-panel-signup {
@@ -153,7 +107,7 @@
     z-index: 10;
     pointer-events: none;
     transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 220ms ease;
+      opacity 200ms ease;
   }
 
   .auth-stage.is-signup .auth-panel-signup {
@@ -165,17 +119,27 @@
       opacity 340ms ease 140ms;
   }
 
+  /* Inset padding creates the sleek floating rounded card effect from SS 3 & 4 */
   .auth-overlay-container {
     position: absolute;
     top: 0;
     left: 50%;
     width: 50%;
     height: 100%;
-    overflow: hidden;
+    padding: 14px;
     z-index: 30;
     transform: translate3d(0, 0, 0);
     transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
+  }
+
+  .auth-overlay-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(14, 48, 28, 0.22);
   }
 
   .auth-stage.is-signup .auth-overlay-container {
@@ -199,7 +163,7 @@
   }
 
   .auth-stage.is-signup .auth-hero-bg {
-    transform: scale(1.06) translate3d(-14px, 0, 0);
+    transform: scale(1.06) translate3d(-12px, 0, 0);
   }
 
   .auth-overlay-left {
