@@ -109,7 +109,6 @@
       "$orderId": {
         ".read": "auth != null && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('buyer_members/' + root.child('sales_orders/' + $orderId + '/buyerOrgId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
         "$eventId": {
-          // Append-only immutable order event trail
           ".write": "auth != null && !data.exists() && newData.exists() && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
         }
       }
@@ -138,7 +137,6 @@
     "audit_events": {
       "$eventId": {
         ".read": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
-        // Append-only immutable audit ledger
         ".write": "auth != null && !data.exists() && newData.exists()"
       }
     },
