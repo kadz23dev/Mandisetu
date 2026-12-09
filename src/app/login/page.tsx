@@ -88,24 +88,6 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState("");
   const district = "Pune";
 
-  const [marketPulse, setMarketPulse] = useState<{
-    market: string;
-    commodity: string;
-    priceRupees: number | null;
-    unit: string;
-    observedOn: string | null;
-    source: string | null;
-    isDemo: boolean;
-  }>({
-    market: "Lasalgaon",
-    commodity: "Onion",
-    priceRupees: null,
-    unit: "quintal",
-    observedOn: null,
-    source: null,
-    isDemo: false,
-  });
-
   const [clientReady, setClientReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,41 +99,6 @@ export default function LoginPage() {
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      try {
-        const res = await fetch("/api/markets/prices?commodityId=onion&pageSize=1", {
-          cache: "no-store",
-        });
-        if (!res.ok || !active) return;
-        const data = (await res.json()) as {
-          records?: Array<{
-            marketName: string;
-            commodityId: string;
-            modalPricePaise: number;
-            unit: string;
-            observedOn: string;
-            provider: string;
-            isDemo: boolean;
-          }>;
-        };
-        const first = data.records?.[0];
-        if (first && active) {
-          setMarketPulse({
-            market: first.marketName,
-            commodity:
-              first.commodityId.charAt(0).toUpperCase() + first.commodityId.slice(1),
-            priceRupees: Math.round(first.modalPricePaise / 100),
-            unit: first.unit,
-            observedOn: first.observedOn,
-            source: first.provider,
-            isDemo: first.isDemo,
-          });
-        }
-      } catch {
-        // Keep unavailable fallback when market feed is unreachable
-      }
-    })();
-
     const fb = getFirebaseClient();
     setClientReady(fb.configured);
     if (fb.initError) {
@@ -853,14 +800,6 @@ export default function LoginPage() {
                       Login
                     </button>
                   </div>
-
-                  <div className="mt-10 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[11px] text-emerald-50">
-                    {marketPulse.market} · {marketPulse.commodity}{" "}
-                    {marketPulse.priceRupees !== null
-                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}/${marketPulse.unit}`
-                      : "Price unavailable"}
-                    {marketPulse.isDemo ? " · DEMO" : ""}
-                  </div>
                 </div>
 
                 {/* Overlay Right Half — visible during Sign In */}
@@ -887,14 +826,6 @@ export default function LoginPage() {
                     >
                       Sign Up
                     </button>
-                  </div>
-
-                  <div className="mt-10 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[11px] text-emerald-50">
-                    {marketPulse.market} · {marketPulse.commodity}{" "}
-                    {marketPulse.priceRupees !== null
-                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}/${marketPulse.unit}`
-                      : "Price unavailable"}
-                    {marketPulse.isDemo ? " · DEMO" : ""}
                   </div>
                 </div>
               </div>
