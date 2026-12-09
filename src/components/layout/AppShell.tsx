@@ -55,38 +55,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  const isPending =
-    actor?.approvalStatus === "pending_fpo_approval" ||
-    actor?.approvalStatus === "pending_buyer_review";
+  const fpoNavItems = [
+    { href: "/fpo#dashboard", label: "Dashboard", icon: Home },
+    { href: "/fpo#members", label: "Members", icon: Users },
+    { href: "/fpo#pledges", label: "Farmer Pledges", icon: ClipboardList },
+    { href: "/fpo#lots", label: "Collective Lots", icon: Boxes },
+    { href: "/buyers", label: "Buyer Offers", icon: Store },
+    { href: "/orders", label: "Orders & Dispatch", icon: Truck },
+    { href: "/orders#weighment", label: "Weighment & Payouts", icon: Scale },
+    { href: "/fpo#reports", label: "Reports & Analytics", icon: TrendingUp },
+  ];
 
-  const navItems = isPending
-    ? [
-        { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
-        { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-        { href: "/netback", label: t.nav.netback, icon: Calculator },
-        { href: "/account", label: t.nav.account, icon: UserCog },
-      ]
-    : actor?.role === "admin"
+  const navItems =
+    actor?.approvalStatus === "pending_fpo_approval"
       ? [
-          { href: "/admin", label: "Admin Approvals", icon: ShieldCheck },
-          { href: "/fpo", label: t.nav.fpo, icon: Users },
-          { href: "/buyers", label: t.nav.buyers, icon: Store },
-          { href: "/orders", label: t.nav.orders, icon: ClipboardList },
-          { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-          { href: "/account", label: t.nav.account, icon: UserCog },
+          { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
+          ...fpoNavItems.map((item) => ({ ...item, pendingLocked: true })),
         ]
-      : actor?.role === "fpo_manager"
+      : actor?.approvalStatus === "pending_buyer_review"
         ? [
-            { href: "/fpo#dashboard", label: "Dashboard", icon: Home },
-            { href: "/fpo#members", label: "Members", icon: Users },
-            { href: "/fpo#pledges", label: "Farmer Pledges", icon: ClipboardList },
-            { href: "/fpo#lots", label: "Collective Lots", icon: Boxes },
-            { href: "/buyers", label: "Buyer Offers", icon: Store },
-            { href: "/orders", label: "Orders & Dispatch", icon: Truck },
-            { href: "/orders#weighment", label: "Weighment & Payouts", icon: Scale },
-            { href: "/fpo#reports", label: "Reports & Analytics", icon: TrendingUp },
+            { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
+            { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+            { href: "/netback", label: t.nav.netback, icon: Calculator },
+            { href: "/account", label: t.nav.account, icon: UserCog },
           ]
-        : actor?.role === "buyer"
+        : actor?.role === "admin"
+          ? [
+              { href: "/admin", label: "Admin Approvals", icon: ShieldCheck },
+              { href: "/fpo", label: t.nav.fpo, icon: Users },
+              { href: "/buyers", label: t.nav.buyers, icon: Store },
+              { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+              { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+              { href: "/account", label: t.nav.account, icon: UserCog },
+            ]
+          : actor?.role === "fpo_manager"
+            ? fpoNavItems
+            : actor?.role === "buyer"
           ? [
               { href: "/buyers", label: t.nav.buyers, icon: Store },
               { href: "/markets", label: t.nav.markets, icon: BarChart3 },
@@ -165,11 +169,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {"pendingLocked" in item && item.pendingLocked ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                    Pending
+                  </span>
+                ) : null}
               </Link>
             );
           })}
-          {actor?.role === "fpo_manager" && !isPending && (
+          {actor?.role === "fpo_manager" && (
             <div className="mt-4 border-t border-[#ECE7DA] pt-3 space-y-1">
               <Link
                 href="/account"
