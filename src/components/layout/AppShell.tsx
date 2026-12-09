@@ -11,12 +11,12 @@ import {
   Globe,
   Headphones,
   Home,
-  LogIn,
   Menu,
   Mic,
   ShieldCheck,
   Sparkles,
   Store,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -33,16 +33,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const navItems = [
-    { href: "/", label: t.nav.dashboard, icon: Home },
-    { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-    { href: "/netback", label: t.nav.netback, icon: Calculator },
-    { href: "/fpo", label: t.nav.fpo, icon: Users },
-    { href: "/buyers", label: t.nav.buyers, icon: Store },
-    { href: "/orders", label: t.nav.orders, icon: ClipboardList },
-    { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
-    { href: "/login", label: t.roles.signInFirebase, icon: LogIn },
-  ];
+  if (pathname === "/login") {
+    return <>{children}</>;
+  }
+
+  const navItems =
+    actor?.role === "fpo_manager"
+      ? [
+          { href: "/", label: t.nav.dashboard, icon: Home },
+          { href: "/fpo", label: t.nav.fpo, icon: Users },
+          { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+          { href: "/buyers", label: t.nav.buyers, icon: Store },
+          { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+          { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+          { href: "/account", label: t.nav.account, icon: UserCog },
+        ]
+      : actor?.role === "buyer"
+        ? [
+            { href: "/", label: t.nav.dashboard, icon: Home },
+            { href: "/buyers", label: t.nav.buyers, icon: Store },
+            { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+            { href: "/fpo", label: t.nav.fpo, icon: Users },
+            { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+            { href: "/account", label: t.nav.account, icon: UserCog },
+          ]
+        : [
+            { href: "/", label: t.nav.dashboard, icon: Home },
+            { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+            { href: "/netback", label: t.nav.netback, icon: Calculator },
+            { href: "/fpo", label: t.nav.fpo, icon: Users },
+            { href: "/buyers", label: t.nav.buyers, icon: Store },
+            { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+            { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+            { href: "/account", label: t.nav.account, icon: UserCog },
+          ];
 
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col justify-between bg-white px-4 py-5 border-r border-[#E4DFD0]">
@@ -242,11 +266,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
 
               <Link
-                href="/login"
+                href="/account"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-3 text-xs sm:text-sm font-semibold text-[#153F18] hover:bg-[#EBF3EB]"
               >
-                <LogIn className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                <span className="hidden sm:inline">Login</span>
+                <UserCog className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                <span className="hidden sm:inline">{t.nav.account}</span>
               </Link>
 
               <button

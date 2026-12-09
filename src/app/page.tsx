@@ -3,6 +3,7 @@ import { generateGroundedAdvice } from "@/lib/ai/gemini";
 import { getMarketPricesWithFreshness } from "@/lib/market-data/adapter";
 import { resolveActor } from "@/lib/security/auth-guard";
 import {
+  listBuyersAndRequirements,
   listCollectiveLotsWithReadiness,
   listFarmerPledges,
   listOrdersWorkspace,
@@ -25,11 +26,12 @@ export default async function HomePage() {
     authProvider: "demo_sandbox" as const,
   };
 
-  const [feed, lotsData, pledges, ordersData] = await Promise.all([
+  const [feed, lotsData, pledges, ordersData, buyerData] = await Promise.all([
     getMarketPricesWithFreshness({ commodityId: "onion" }),
     listCollectiveLotsWithReadiness(actor),
     listFarmerPledges(actor),
     listOrdersWorkspace(actor),
+    listBuyersAndRequirements(),
   ]);
 
   const sellingOptions = buildDefaultSellingOptionsForCommodity(
@@ -93,6 +95,12 @@ export default async function HomePage() {
       recentSettlement={ordersData.settlements[0] ?? null}
       pledgedStockQuintal={pledgedStockQuintal}
       activeLotsCount={lotsData.length}
+      allLots={lotsData}
+      buyerOffers={buyerData.offers}
+      buyerRequirementsCount={buyerData.requirements.length}
+      pendingPledgesCount={
+        pledges.filter((p) => p.status === "submitted" || p.status === "accepted").length
+      }
       aiSummaryTextByLocale={{
         mr: `${mrAdvice.explanation.whyBetter} ${mrAdvice.explanation.collectiveSellingAdvice}`,
         hi: `${hiAdvice.explanation.whyBetter} ${hiAdvice.explanation.collectiveSellingAdvice}`,

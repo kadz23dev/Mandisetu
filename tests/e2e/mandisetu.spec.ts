@@ -9,6 +9,7 @@ const CORE_ROUTES = [
   "/buyers",
   "/orders",
   "/advisor",
+  "/account",
   "/login",
 ];
 

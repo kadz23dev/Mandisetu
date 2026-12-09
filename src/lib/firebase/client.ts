@@ -17,7 +17,6 @@ export function getFirebaseClient(): {
   auth: Auth | null;
   database: Database | null;
   initError: string | null;
-  dbUrlWarning: string | null;
 } {
   if (typeof window === "undefined" || !isFirebaseClientConfigured()) {
     return {
@@ -26,15 +25,10 @@ export function getFirebaseClient(): {
       auth: null,
       database: null,
       initError: null,
-      dbUrlWarning: null,
     };
   }
 
   const config = getFirebaseClientConfig();
-  const dbUrlWarning =
-    config.rawDatabaseUrl && !config.databaseURL
-      ? `NEXT_PUBLIC_FIREBASE_DATABASE_URL ("${config.rawDatabaseUrl}") is not a root RTDB URL. Set it in Vercel to https://${config.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`
-      : null;
 
   if (cachedInitError) {
     return {
@@ -43,7 +37,6 @@ export function getFirebaseClient(): {
       auth: null,
       database: null,
       initError: cachedInitError,
-      dbUrlWarning,
     };
   }
 
@@ -81,7 +74,6 @@ export function getFirebaseClient(): {
         auth: null,
         database: null,
         initError: cachedInitError,
-        dbUrlWarning,
       };
     }
   }
@@ -92,7 +84,6 @@ export function getFirebaseClient(): {
     auth: cachedAuth,
     database: cachedDb,
     initError: null,
-    dbUrlWarning,
   };
 }
 

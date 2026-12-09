@@ -37,6 +37,7 @@ export interface UIStrings {
     buyers: string;
     orders: string;
     advisor: string;
+    account: string;
   };
   support: {
     needHelp: string;
@@ -135,6 +136,7 @@ const EN_STRINGS: UIStrings = {
     buyers: "Reviewed Buyers",
     orders: "My Orders & Payouts",
     advisor: "AI Advisor",
+    account: "Account",
   },
   support: {
     needHelp: "Need Help?",
@@ -265,6 +267,7 @@ const MR_STRINGS: UIStrings = {
     buyers: "खरेदीदार बाजार",
     orders: "माझे व्यवहार",
     advisor: "AI सल्लागार",
+    account: "माझे खाते",
   },
   support: {
     needHelp: "मदत हवी आहे?",
@@ -395,6 +398,7 @@ const HI_STRINGS: UIStrings = {
     buyers: "खरीदार बाज़ार",
     orders: "मेरे सौदे और भुगतान",
     advisor: "AI सलाहकार",
+    account: "मेरा खाता",
   },
   support: {
     needHelp: "मदद चाहिए?",
