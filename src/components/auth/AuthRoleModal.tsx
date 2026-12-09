@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { ShieldCheck, X } from "lucide-react";
 import {
   GoogleAuthProvider,
@@ -258,6 +259,16 @@ export function AuthRoleModal({
             </div>
           </div>
         )}
+
+        <div className="mt-4 border-t border-[#E4DFD0] pt-3 text-center">
+          <Link
+            href="/login"
+            onClick={onClose}
+            className="text-xs font-bold text-[#1B5E20] hover:underline"
+          >
+            Open Full Sign In / Create Account Page (/login) →
+          </Link>
+        </div>
       </div>
     </div>
   );

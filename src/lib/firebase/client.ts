@@ -8,6 +8,7 @@ import { getFirebaseClientConfig, isFirebaseClientConfigured } from "./config";
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Database | null = null;
+let cachedInitError: string | null = null;
 let analyticsInitialized = false;
 
 export function getFirebaseClient(): {
@@ -15,21 +16,58 @@ export function getFirebaseClient(): {
   app: FirebaseApp | null;
   auth: Auth | null;
   database: Database | null;
+  initError: string | null;
 } {
-  if (!isFirebaseClientConfigured()) {
-    return { configured: false, app: null, auth: null, database: null };
+  if (typeof window === "undefined" || !isFirebaseClientConfigured()) {
+    return {
+      configured: false,
+      app: null,
+      auth: null,
+      database: null,
+      initError: null,
+    };
   }
+
+  if (cachedInitError) {
+    return {
+      configured: false,
+      app: null,
+      auth: null,
+      database: null,
+      initError: cachedInitError,
+    };
+  }
+
   if (!cachedApp) {
-    const config = getFirebaseClientConfig();
-    cachedApp = getApps().length > 0 ? getApp() : initializeApp(config);
-    cachedAuth = getAuth(cachedApp);
-    cachedDb = getDatabase(cachedApp);
+    try {
+      const config = getFirebaseClientConfig();
+      cachedApp = getApps().length > 0 ? getApp() : initializeApp(config);
+      cachedAuth = getAuth(cachedApp);
+      try {
+        cachedDb = getDatabase(cachedApp, config.databaseURL);
+      } catch {
+        // Allow Auth to work even if RTDB URL is misconfigured
+        cachedDb = null;
+      }
+    } catch (err) {
+      cachedInitError =
+        err instanceof Error ? err.message : "Firebase client initialization failed.";
+      return {
+        configured: false,
+        app: null,
+        auth: null,
+        database: null,
+        initError: cachedInitError,
+      };
+    }
   }
+
   return {
-    configured: true,
+    configured: Boolean(cachedApp && cachedAuth),
     app: cachedApp,
     auth: cachedAuth,
     database: cachedDb,
+    initError: null,
   };
 }
 
@@ -45,6 +83,6 @@ export async function initFirebaseAnalyticsIfSupported(): Promise<void> {
       analyticsInitialized = true;
     }
   } catch {
-    // Analytics optional; ignore if blocked by browser privacy settings
+    // Analytics optional; ignore if blocked
   }
 }

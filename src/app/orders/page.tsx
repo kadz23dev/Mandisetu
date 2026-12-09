@@ -11,6 +11,7 @@ import type {
   SettlementEntry,
   WeighmentRecord,
 } from "@/domain/types";
+import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
 export default function OrdersPage() {
@@ -140,6 +141,8 @@ export default function OrdersPage() {
           {error}
         </div>
       )}
+
+      <SignInPromptCard featureName="Orders, Weighments & Settlements" />
 
       {orders.map((ord) => {
         const ordEvents = events.filter((e) => e.salesOrderId === ord.id);

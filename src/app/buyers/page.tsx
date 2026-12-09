@@ -10,6 +10,7 @@ import type {
   BuyerReviewStatus,
   CollectiveLot,
 } from "@/domain/types";
+import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
 function reviewBadgeStyle(status: BuyerReviewStatus): string {
@@ -161,6 +162,8 @@ export default function BuyersPage() {
           {error}
         </div>
       )}
+
+      <SignInPromptCard featureName="Buyer Marketplace & Offers" />
 
       {/* Buyer Directory */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">

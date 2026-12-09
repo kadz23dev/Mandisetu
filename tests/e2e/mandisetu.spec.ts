@@ -60,29 +60,55 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
 
     await langSelect.selectOption("en");
 
-    // 3. Submit farmer pledge & test FPO collective lot allocation
+    // 3. Submit farmer pledge & test FPO collective lot allocation (Demo Sandbox) OR verify auth gate (Live Firebase)
     await page.goto("/fpo");
-    await page.locator("#plg-qty").fill("10");
-    await page.locator("#plg-area").fill("Khed, Pune");
-    await page.getByRole("button", { name: /Submit FPO Pledge/i }).click();
-    await expect(page.getByText(/submitted/i).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const loginPrompt = page.getByRole("link", {
+      name: /Open Login Page/i,
+    });
+    await expect(page.locator("#plg-qty").or(loginPrompt)).toBeVisible();
+    if (await loginPrompt.isVisible()) {
+      await expect(loginPrompt).toBeVisible();
+      await page.goto("/login");
+      await expect(
+        page.getByRole("button", { name: "Sign In", exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Create Account" })
+      ).toBeVisible();
+    } else {
+      await page.locator("#plg-qty").fill("10");
+      await page.locator("#plg-area").fill("Khed, Pune");
+      await page.getByRole("button", { name: /Submit FPO Pledge/i }).click();
+      await expect(page.getByText(/submitted/i).first()).toBeVisible();
 
-    // Switch to FPO Manager and verify excluded incompatible Grade C pledge is flagged
-    await page.locator("#main-content").getByRole("button", { name: "FPO Manager" }).click();
-    await expect(page.getByText(/GRADE_MISMATCH/i).first()).toBeVisible();
+      // Switch to FPO Manager and verify excluded incompatible Grade C pledge is flagged
+      await page
+        .locator("#main-content")
+        .getByRole("button", { name: "FPO Manager" })
+        .click();
+      await expect(page.getByText(/GRADE_MISMATCH/i).first()).toBeVisible();
 
-    // 4. Buyer Marketplace & Offer Acceptance
-    await page.goto("/buyers");
-    await expect(page.getByText(/Platform Reviewed/i).first()).toBeVisible();
-    await page.locator("#main-content").getByRole("button", { name: "FPO Manager" }).click();
-    const acceptBtn = page.getByRole("button", { name: "Accept Offer" }).first();
-    if (await acceptBtn.isVisible()) {
-      await acceptBtn.click();
-      await expect(page.getByText(/Offer accepted/i)).toBeVisible();
+      // 4. Buyer Marketplace & Offer Acceptance
+      await page.goto("/buyers");
+      await expect(page.getByText(/Platform Reviewed/i).first()).toBeVisible();
+      await page
+        .locator("#main-content")
+        .getByRole("button", { name: "FPO Manager" })
+        .click();
+      const acceptBtn = page
+        .getByRole("button", { name: "Accept Offer" })
+        .first();
+      if (await acceptBtn.isVisible()) {
+        await acceptBtn.click();
+        await expect(page.getByText(/Offer accepted/i)).toBeVisible();
+      }
+
+      // 5. Orders & Settlement
+      await page.goto("/orders");
+      await expect(
+        page.getByText(/Append-Only Event History/i).first()
+      ).toBeVisible();
     }
-
-    // 5. Orders & Settlement
-    await page.goto("/orders");
-    await expect(page.getByText(/Append-Only Event History/i).first()).toBeVisible();
   });
 });

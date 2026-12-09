@@ -41,6 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/buyers", label: t.nav.buyers, icon: Store },
     { href: "/orders", label: t.nav.orders, icon: ClipboardList },
     { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+    { href: "/login", label: t.roles.signInFirebase, icon: LogIn },
   ];
 
   const renderSidebarContent = () => (

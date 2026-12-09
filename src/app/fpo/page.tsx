@@ -14,6 +14,7 @@ import type {
   LotReadinessSummary,
   WeightUnit,
 } from "@/domain/types";
+import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
@@ -203,6 +204,8 @@ export default function FpoCollectivePage() {
           {error}
         </div>
       )}
+
+      <SignInPromptCard featureName="Farmer Pledges & FPO Collective Lots" />
 
       {/* Farmer Pledge Submission Form */}
       {(actor?.role === "farmer" || actor?.role === "fpo_manager" || actor?.role === "admin") && (

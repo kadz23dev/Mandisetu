@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, BookOpen, Sparkles } from "lucide-react";
 import type { GeminiStructuredResponse } from "@/domain/gemini-schema";
+import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { SpeakAloudButton, VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
@@ -141,6 +142,8 @@ export default function AdvisorPage() {
           {error}
         </div>
       )}
+
+      <SignInPromptCard featureName="Gemini AI Krishi Advisor" />
 
       {result && (
         <div className="space-y-4">

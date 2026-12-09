@@ -49,10 +49,15 @@ export default function LoginPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const clientReady = isFirebaseClientConfigured();
+  const [clientReady, setClientReady] = useState(isFirebaseClientConfigured());
 
   useEffect(() => {
     const fb = getFirebaseClient();
+    setClientReady(fb.configured);
+    if (fb.initError) {
+      setErrorMsg(`Firebase configuration warning: ${fb.initError}`);
+      return;
+    }
     if (!fb.configured || !fb.auth) return;
     void initFirebaseAnalyticsIfSupported();
     const unsub = onAuthStateChanged(fb.auth, (user) => {
