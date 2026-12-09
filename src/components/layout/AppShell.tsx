@@ -1,0 +1,293 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  BarChart3,
+  Bell,
+  Calculator,
+  ClipboardList,
+  Globe,
+  Headphones,
+  Home,
+  Menu,
+  Mic,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Users,
+  X,
+} from "lucide-react";
+import type { LocaleCode } from "@/domain/types";
+import { AuthRoleModal } from "@/components/auth/AuthRoleModal";
+import { useAppContext } from "@/lib/i18n/LocaleContext";
+import { LANGUAGES } from "@/lib/i18n/translations";
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { locale, setLocale, t, actor, firebaseConfigured, setVoiceModalOpen } =
+    useAppContext();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const navItems = [
+    { href: "/", label: t.nav.dashboard, icon: Home },
+    { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+    { href: "/netback", label: t.nav.netback, icon: Calculator },
+    { href: "/fpo", label: t.nav.fpo, icon: Users },
+    { href: "/buyers", label: t.nav.buyers, icon: Store },
+    { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+    { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+  ];
+
+  const renderSidebarContent = () => (
+    <div className="flex h-full flex-col justify-between bg-white px-4 py-5 border-r border-[#E4DFD0]">
+      <div>
+        {/* Brand Header matching reference screenshot */}
+        <Link
+          href="/"
+          onClick={() => setMobileMenuOpen(false)}
+          className="flex items-center gap-3 rounded-xl px-2 py-1 focus-visible:outline-2"
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1B5E20] text-white shadow-sm">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-6 w-6 fill-current"
+              aria-hidden="true"
+            >
+              <path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66l.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8Z" />
+            </svg>
+          </div>
+          <div>
+            <span className="block text-xl font-extrabold tracking-tight text-[#153F18]">
+              {t.brandName}
+            </span>
+            <span className="block text-xs font-medium text-[#4B574B]">
+              {t.brandTagline}
+            </span>
+          </div>
+        </Link>
+
+        {/* Primary Navigation */}
+        <nav aria-label="Main Navigation" className="mt-6 space-y-1.5">
+          {navItems.map((item) => {
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-[46px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                  active
+                    ? "bg-[#1B5E20] text-white shadow-sm"
+                    : "text-[#2A382A] hover:bg-[#EBF3EB] hover:text-[#153F18]"
+                }`}
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Support & Voice Card matching reference screenshot */}
+      <div className="mt-6 rounded-2xl border border-[#DCE5DC] bg-[#F3F8F3] p-4">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#153F18]">
+          <Headphones className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+          <span>{t.support.needHelp}</span>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-[#4B574B]">
+          {t.support.desc}
+        </p>
+        <button
+          type="button"
+          onClick={() => setVoiceModalOpen(true)}
+          className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#1B5E20] bg-white px-3 text-sm font-bold text-[#1B5E20] hover:bg-[#EBF3EB]"
+        >
+          <Mic className="h-4 w-4" aria-hidden="true" />
+          <span>{t.support.speakBtn}</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#F7F4EC]">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block lg:w-64 lg:shrink-0">
+        <div className="sticky top-0 h-screen">{renderSidebarContent()}</div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative z-10 w-72 max-w-[85vw] h-full bg-white">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close navigation menu"
+              className="absolute right-3 top-3 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#E4DFD0] bg-white"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+            {renderSidebarContent()}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Header */}
+        <header className="sticky top-0 z-30 border-b border-[#E4DFD0] bg-[#FAF8F3]/95 backdrop-blur-sm">
+          {/* Honesty / Sandbox Banner */}
+          <div
+            className={`px-4 py-1.5 text-center text-xs font-medium ${
+              firebaseConfigured
+                ? "bg-[#EBF3EB] text-[#153F18]"
+                : "bg-amber-50 text-amber-950 border-b border-amber-200"
+            }`}
+          >
+            {t.banners.demoMode}
+          </div>
+
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D8D3C4] bg-white lg:hidden"
+              >
+                <Menu className="h-5 w-5 text-[#182218]" aria-hidden="true" />
+              </button>
+              <div>
+                <h1 className="text-lg sm:text-2xl font-extrabold text-[#153F18]">
+                  {t.greeting.helloFarmer}
+                </h1>
+                <p className="hidden sm:block text-xs text-[#4B574B]">
+                  {t.greeting.subtitle}
+                </p>
+              </div>
+            </div>
+
+            {/* Right Controls: Voice, 11-Language Selector, Role/Auth, Notifications */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVoiceModalOpen(true)}
+                aria-label={t.support.speakBtn}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-3 text-sm font-semibold text-[#1B5E20] hover:bg-[#EBF3EB]"
+              >
+                <Mic className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t.support.speakBtn}</span>
+              </button>
+
+              <div className="relative flex items-center">
+                <Globe
+                  className="pointer-events-none absolute left-3 h-4 w-4 text-[#1B5E20]"
+                  aria-hidden="true"
+                />
+                <label htmlFor="global-locale-select" className="sr-only">
+                  Select Language
+                </label>
+                <select
+                  id="global-locale-select"
+                  value={locale}
+                  onChange={(e) => setLocale(e.target.value as LocaleCode)}
+                  aria-label="Language Selector"
+                  className="min-h-[44px] rounded-xl border border-[#D8D3C4] bg-white pl-9 pr-3 text-sm font-semibold text-[#182218] hover:border-[#1B5E20]"
+                >
+                  {LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.nativeName} ({lang.englishName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((v) => !v)}
+                  aria-label="Notifications"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D8D3C4] bg-white text-[#182218] hover:bg-[#EBF3EB]"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-lg z-40">
+                    <p className="text-xs font-bold text-[#153F18]">
+                      Recent Alerts (Demo)
+                    </p>
+                    <ul className="mt-2 space-y-2 text-xs text-[#4B574B]">
+                      <li>• FreshChain Traders submitted ₹2,680/qtl offer on Pune Onion Lot.</li>
+                      <li>• Sahyadri FPO Onion Lot reached 75/100 quintals.</li>
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#1B5E20]/30 bg-[#EBF3EB] px-3 text-xs sm:text-sm font-semibold text-[#153F18] hover:bg-[#DCECD9]"
+              >
+                <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                <span>
+                  {actor ? t.roles[actor.role] : t.roles.farmer}
+                </span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 pb-24 lg:pb-10"
+        >
+          {children}
+        </main>
+      </div>
+
+      {/* Mobile Sticky Bottom Quick Bar */}
+      <nav
+        aria-label="Mobile Quick Navigation"
+        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-[#E4DFD0] bg-white py-1.5 lg:hidden"
+      >
+        {navItems.slice(0, 5).map((item) => {
+          const active =
+            item.href === "/"
+              ? pathname === "/"
+              : pathname.startsWith(item.href);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex min-h-[44px] flex-col items-center justify-center px-2 text-[11px] font-semibold ${
+                active ? "text-[#1B5E20]" : "text-[#4B574B]"
+              }`}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              <span className="max-w-[64px] truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <AuthRoleModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+    </div>
+  );
+}

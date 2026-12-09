@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #f7f4ec;
+  --surface-card: #ffffff;
+  --surface-sage: #ebf3eb;
+  --border-warm: #e4dfd0;
+  --green-primary: #1b5e20;
+  --green-dark: #144718;
+  --saffron-accent: #b45309;
+  --text-primary: #182218;
+  --text-muted: #4b574b;
+}
+
+body {
+  background-color: var(--bg-cream);
+  color: var(--text-primary);
+  font-family: var(--font-sans), "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+}
+
+/* High-visibility keyboard focus outline for accessibility */
+:focus-visible {
+  outline: 3px solid #1b5e20;
+  outline-offset: 2px;
+}

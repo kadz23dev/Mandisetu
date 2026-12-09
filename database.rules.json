@@ -1,0 +1,155 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        "role": {
+          ".validate": "newData.isString() && (newData.val() === 'farmer' || newData.val() === 'fpo_manager' || newData.val() === 'buyer' || (newData.val() === 'admin' && root.child('users/' + auth.uid + '/role').val() === 'admin'))"
+        },
+        "preferredLocale": {
+          ".validate": "newData.isString() && newData.val().matches(/^(mr|hi|en|gu|pa|ta|te|kn|bn|or|ml)$/)"
+        }
+      }
+    },
+
+    "fpo_members": {
+      "$fpoId": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || root.child('fpo_members/' + $fpoId + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'"
+        }
+      }
+    },
+
+    "buyer_members": {
+      "$orgId": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+          ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'"
+        }
+      }
+    },
+
+    "market_prices": {
+      ".read": true,
+      ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
+      ".indexOn": ["commodityId", "district", "observedOn", "sourceType"],
+      "$recordId": {
+        ".validate": "newData.hasChildren(['marketName', 'commodityId', 'unit', 'minPricePaise', 'maxPricePaise', 'modalPricePaise', 'observedOn', 'isDemo']) && newData.child('minPricePaise').isNumber() && newData.child('minPricePaise').val() >= 0 && newData.child('modalPricePaise').val() >= newData.child('minPricePaise').val() && newData.child('maxPricePaise').val() >= newData.child('modalPricePaise').val()"
+      }
+    },
+
+    "farmer_pledges": {
+      ".indexOn": ["farmerUserId", "fpoId", "commodityId", "status"],
+      "$pledgeId": {
+        ".read": "auth != null && (data.child('farmerUserId').val() === auth.uid || root.child('fpo_members/' + data.child('fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && ((!data.exists() && newData.child('farmerUserId').val() === auth.uid) || (data.exists() && data.child('farmerUserId').val() === auth.uid && newData.child('farmerUserId').val() === auth.uid) || root.child('fpo_members/' + data.child('fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".validate": "newData.hasChildren(['farmerUserId', 'fpoId', 'commodityId', 'grade', 'availableQuantity', 'allocatedQuantity', 'unit', 'status']) && newData.child('availableQuantity').isNumber() && newData.child('availableQuantity').val() > 0 && newData.child('allocatedQuantity').isNumber() && newData.child('allocatedQuantity').val() >= 0 && newData.child('allocatedQuantity').val() <= newData.child('availableQuantity').val()"
+      }
+    },
+
+    "collective_lots": {
+      ".indexOn": ["fpoId", "commodityId", "status"],
+      "$lotId": {
+        ".read": "auth != null && (root.child('fpo_members/' + data.child('fpoId').val() + '/' + auth.uid).exists() || data.child('status').val() === 'ready' || data.child('status').val() === 'offered' || data.child('status').val() === 'matched' || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && (root.child('fpo_members/' + newData.child('fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".validate": "newData.hasChildren(['fpoId', 'commodityId', 'targetQuantity', 'unit', 'status']) && newData.child('targetQuantity').isNumber() && newData.child('targetQuantity').val() > 0"
+      }
+    },
+
+    "lot_allocations": {
+      ".indexOn": ["lotId", "pledgeId", "farmerUserId"],
+      "$allocId": {
+        ".read": "auth != null && (data.child('farmerUserId').val() === auth.uid || root.child('fpo_members/' + root.child('collective_lots/' + data.child('lotId').val() + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && (root.child('fpo_members/' + root.child('collective_lots/' + newData.child('lotId').val() + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".validate": "newData.hasChildren(['lotId', 'pledgeId', 'farmerUserId', 'allocatedQuantity', 'status']) && newData.child('allocatedQuantity').isNumber() && newData.child('allocatedQuantity').val() > 0"
+      }
+    },
+
+    "buyer_profiles": {
+      ".read": "auth != null",
+      "$orgId": {
+        ".write": "auth != null && (root.child('buyer_members/' + $orgId + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        "reviewStatus": {
+          ".validate": "newData.isString() && newData.val().matches(/^(unreviewed|documents_submitted|platform_reviewed|rejected|suspended)$/) && (root.child('users/' + auth.uid + '/role').val() === 'admin' || (!data.exists() && newData.val() === 'unreviewed') || (data.val() === newData.val()))"
+        }
+      }
+    },
+
+    "buyer_requirements": {
+      ".indexOn": ["buyerOrgId", "commodityId", "status"],
+      ".read": "auth != null",
+      "$reqId": {
+        ".write": "auth != null && (root.child('buyer_members/' + newData.child('buyerOrgId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+      }
+    },
+
+    "buyer_offers": {
+      ".indexOn": ["lotId", "buyerOrgId", "status"],
+      "$offerId": {
+        ".read": "auth != null && (root.child('buyer_members/' + data.child('buyerOrgId').val() + '/' + auth.uid).exists() || root.child('fpo_members/' + root.child('collective_lots/' + data.child('lotId').val() + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && (root.child('buyer_members/' + newData.child('buyerOrgId').val() + '/' + auth.uid).exists() || root.child('fpo_members/' + root.child('collective_lots/' + newData.child('lotId').val() + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".validate": "newData.hasChildren(['buyerOrgId', 'lotId', 'pricePerUnitPaise', 'quantity', 'status']) && newData.child('pricePerUnitPaise').isNumber() && newData.child('pricePerUnitPaise').val() > 0 && newData.child('quantity').isNumber() && newData.child('quantity').val() > 0"
+      }
+    },
+
+    "sales_orders": {
+      ".indexOn": ["fpoId", "buyerOrgId", "lotId", "status"],
+      "$orderId": {
+        ".read": "auth != null && (root.child('fpo_members/' + data.child('fpoId').val() + '/' + auth.uid).exists() || root.child('buyer_members/' + data.child('buyerOrgId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && (root.child('fpo_members/' + newData.child('fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+      }
+    },
+
+    "order_events": {
+      "$orderId": {
+        ".read": "auth != null && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('buyer_members/' + root.child('sales_orders/' + $orderId + '/buyerOrgId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        "$eventId": {
+          // Append-only immutable order event trail
+          ".write": "auth != null && !data.exists() && newData.exists() && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+        }
+      }
+    },
+
+    "weighments": {
+      "$orderId": {
+        ".read": "auth != null && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        "$weighmentId": {
+          ".write": "auth != null && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+          ".validate": "newData.child('netQuantityQuintal').isNumber() && newData.child('netQuantityQuintal').val() > 0"
+        }
+      }
+    },
+
+    "settlement_entries": {
+      "$orderId": {
+        ".read": "auth != null && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        "$entryId": {
+          ".read": "auth != null && data.child('farmerUserId').val() === auth.uid",
+          ".write": "auth != null && (root.child('fpo_members/' + root.child('sales_orders/' + $orderId + '/fpoId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')"
+        }
+      }
+    },
+
+    "audit_events": {
+      "$eventId": {
+        ".read": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
+        // Append-only immutable audit ledger
+        ".write": "auth != null && !data.exists() && newData.exists()"
+      }
+    },
+
+    "idempotency": {
+      "$uid": {
+        "$key": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && !data.exists()"
+        }
+      }
+    }
+  }
+}

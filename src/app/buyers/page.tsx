@@ -1,0 +1,401 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, ShieldAlert, Store } from "lucide-react";
+import { formatINR } from "@/domain/money";
+import type {
+  BuyerOffer,
+  BuyerProfile,
+  BuyerRequirement,
+  BuyerReviewStatus,
+  CollectiveLot,
+} from "@/domain/types";
+import { useAppContext } from "@/lib/i18n/LocaleContext";
+
+function reviewBadgeStyle(status: BuyerReviewStatus): string {
+  switch (status) {
+    case "platform_reviewed":
+      return "bg-emerald-100 text-emerald-950 border-emerald-300";
+    case "documents_submitted":
+      return "bg-amber-100 text-amber-950 border-amber-300";
+    case "rejected":
+    case "suspended":
+      return "bg-red-100 text-red-950 border-red-300";
+    default:
+      return "bg-neutral-100 text-neutral-800 border-neutral-300";
+  }
+}
+
+export default function BuyersPage() {
+  const { t, actor, switchDemoRole } = useAppContext();
+  const [profiles, setProfiles] = useState<BuyerProfile[]>([]);
+  const [requirements, setRequirements] = useState<BuyerRequirement[]>([]);
+  const [offers, setOffers] = useState<BuyerOffer[]>([]);
+  const [lots, setLots] = useState<CollectiveLot[]>([]);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Buyer submit offer form
+  const [offerLotId, setOfferLotId] = useState("lot-pune-onion-01");
+  const [offerPrice, setOfferPrice] = useState(2720);
+  const [offerQty, setOfferQty] = useState(75);
+  const [offerQuality, setOfferQuality] = useState("Grade A Red Nasik, <=2% moisture loss");
+  const [offerPickup, setOfferPickup] = useState("Buyer pickup from FPO hub");
+  const [offerPayment, setOfferPayment] = useState("48h NEFT after weighbridge slip");
+
+  const loadData = useCallback(async () => {
+    setError(null);
+    const [bRes, lRes] = await Promise.all([
+      fetch("/api/buyer/marketplace", { cache: "no-store" }),
+      fetch("/api/fpo/lots", { cache: "no-store" }),
+    ]);
+    if (bRes.ok) {
+      const bd = (await bRes.json()) as {
+        profiles: BuyerProfile[];
+        requirements: BuyerRequirement[];
+        offers: BuyerOffer[];
+      };
+      setProfiles(bd.profiles);
+      setRequirements(bd.requirements);
+      setOffers(bd.offers);
+    }
+    if (lRes.ok) {
+      const ld = (await lRes.json()) as { lots: Array<{ lot: CollectiveLot }> };
+      setLots(ld.lots.map((x) => x.lot));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData, actor?.role]);
+
+  const handleSubmitOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    const res = await fetch(`/api/buyer/lots/${offerLotId}/offers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        priceRupeesPerUnit: offerPrice,
+        unit: "quintal",
+        quantity: offerQty,
+        qualityTerms: offerQuality,
+        pickupOrDeliveryTerms: offerPickup,
+        paymentTerms: offerPayment,
+        validUntil: "2026-12-20T18:00:00+05:30",
+      }),
+    });
+    const data = (await res.json()) as {
+      offer?: BuyerOffer;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      setError(data.error?.message ?? "Failed to submit offer.");
+      return;
+    }
+    setFeedback(`Submitted buyer offer ${data.offer?.id} at ₹${offerPrice}/quintal.`);
+    await loadData();
+  };
+
+  const handleAcceptOffer = async (offerId: string) => {
+    setError(null);
+    setFeedback(null);
+    const res = await fetch(`/api/fpo/offers/${offerId}/accept`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
+    const data = (await res.json()) as {
+      order?: { id: string };
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      setError(data.error?.message ?? "Could not accept offer.");
+      return;
+    }
+    setFeedback(
+      `Offer accepted! Created Sales Order ${data.order?.id}. Go to My Orders to track weighment & settlement.`
+    );
+    await loadData();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-[#153F18]">
+            {t.nav.buyers}
+          </h2>
+          <p className="mt-1 text-sm text-[#4B574B]">
+            Platform-reviewed status indicates document review on MandiSetu — NOT
+            government verification.
+          </p>
+        </div>
+        {actor?.isDemoSession && (
+          <div className="flex flex-wrap gap-2">
+            {(["buyer", "fpo_manager", "farmer"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => void switchDemoRole(r)}
+                className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
+                  actor.role === r
+                    ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                    : "border-[#D8D3C4] bg-white"
+                }`}
+              >
+                {t.roles[r]}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {feedback && (
+        <div role="status" className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-medium text-emerald-950">
+          {feedback}
+        </div>
+      )}
+      {error && (
+        <div role="alert" className="rounded-2xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-900">
+          {error}
+        </div>
+      )}
+
+      {/* Buyer Directory */}
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {profiles.map((b) => (
+          <div
+            key={b.orgId}
+            className="rounded-3xl border border-[#E4DFD0] bg-white p-5 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <Store className="h-5 w-5 text-[#1B5E20] shrink-0" aria-hidden="true" />
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${reviewBadgeStyle(
+                  b.reviewStatus
+                )}`}
+              >
+                {t.reviewStatus[b.reviewStatus]}
+              </span>
+            </div>
+            <h3 className="mt-3 text-base font-extrabold text-[#153F18]">
+              {b.orgName}
+            </h3>
+            <p className="text-xs text-[#5A665A]">
+              {b.district}, {b.state}
+            </p>
+            <p className="mt-2 text-xs text-[#4B574B]">{b.reviewNote}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* Buyer Requirements */}
+      <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <h3 className="text-lg font-extrabold text-[#153F18]">
+          Active Buyer Purchase Requirements ({requirements.length})
+        </h3>
+        <div className="mt-3 space-y-3">
+          {requirements.map((req) => (
+            <div
+              key={req.id}
+              className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4 flex flex-wrap justify-between gap-4"
+            >
+              <div>
+                <p className="font-bold text-[#153F18]">
+                  {req.buyerName} — {req.commodityId.toUpperCase()} ({req.varietySpec})
+                </p>
+                <p className="text-xs text-[#4B574B]">
+                  Grades: {req.acceptedGrades.join(", ")} • Qty:{" "}
+                  {req.quantityMinQuintal}–{req.quantityTargetQuintal} qtl •
+                  Delivery: {req.deliveryArea} ({req.deliveryWindowStart} to{" "}
+                  {req.deliveryWindowEnd})
+                </p>
+                <p className="mt-1 text-xs text-[#2A382A]">{req.terms}</p>
+              </div>
+              {req.offeredPricePerQuintalPaise && (
+                <div className="text-right">
+                  <span className="text-xs text-[#5A665A]">Target Rate</span>
+                  <p className="text-xl font-extrabold text-[#1B5E20] tabular-nums">
+                    {formatINR(req.offeredPricePerQuintalPaise)}/qtl
+                  </p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Competing Offers on Collective Lots */}
+      <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <h3 className="text-lg font-extrabold text-[#153F18]">
+          Buyer Offers on FPO Collective Lots ({offers.length})
+        </h3>
+        <div className="mt-4 space-y-3">
+          {offers.map((off) => (
+            <div
+              key={off.id}
+              className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-[#153F18]">{off.buyerName}</span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${reviewBadgeStyle(
+                      off.buyerReviewStatus
+                    )}`}
+                  >
+                    {t.reviewStatus[off.buyerReviewStatus]}
+                  </span>
+                  <span className="rounded-full bg-white border border-[#D8D3C4] px-2.5 py-0.5 text-[11px] font-bold">
+                    {off.status.toUpperCase()}
+                  </span>
+                </div>
+                <p className="text-xs text-[#4B574B]">
+                  Lot: <strong>{off.lotId}</strong> • Qty: {off.quantity}{" "}
+                  {off.unit} • Quality: {off.qualityTerms}
+                </p>
+                <p className="text-xs text-[#2A382A]">
+                  <strong>Logistics:</strong> {off.pickupOrDeliveryTerms} •{" "}
+                  <strong>Payment:</strong> {off.paymentTerms} • Expires:{" "}
+                  {off.validUntil.slice(0, 10)}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <div className="text-right">
+                  <p className="text-2xl font-extrabold text-[#1B5E20] tabular-nums">
+                    {formatINR(off.pricePerUnitPaise)}
+                  </p>
+                  <p className="text-xs text-[#5A665A]">per {off.unit}</p>
+                </div>
+
+                {off.status === "submitted" &&
+                  (actor?.role === "fpo_manager" || actor?.role === "admin") && (
+                    <button
+                      type="button"
+                      onClick={() => void handleAcceptOffer(off.id)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      <span>Accept Offer</span>
+                    </button>
+                  )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Buyer Offer Submission Form (visible for Buyer/Admin role) */}
+      {(actor?.role === "buyer" || actor?.role === "admin") && (
+        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+          <h3 className="text-lg font-extrabold text-[#153F18]">
+            Submit Offer on Collective Lot
+          </h3>
+          <form
+            onSubmit={handleSubmitOffer}
+            className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3"
+          >
+            <div>
+              <label htmlFor="off-lot" className="block text-xs font-semibold">
+                Target Collective Lot
+              </label>
+              <select
+                id="off-lot"
+                value={offerLotId}
+                onChange={(e) => setOfferLotId(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              >
+                {lots.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.title} ({l.id})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="off-price" className="block text-xs font-semibold">
+                Offer Price (₹ / quintal)
+              </label>
+              <input
+                id="off-price"
+                type="number"
+                min="100"
+                required
+                value={offerPrice}
+                onChange={(e) => setOfferPrice(Number(e.target.value))}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="off-qty" className="block text-xs font-semibold">
+                Quantity (quintal)
+              </label>
+              <input
+                id="off-qty"
+                type="number"
+                min="1"
+                required
+                value={offerQty}
+                onChange={(e) => setOfferQty(Number(e.target.value))}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="off-qual" className="block text-xs font-semibold">
+                Quality Terms
+              </label>
+              <input
+                id="off-qual"
+                type="text"
+                required
+                value={offerQuality}
+                onChange={(e) => setOfferQuality(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="off-pick" className="block text-xs font-semibold">
+                Pickup / Delivery Terms
+              </label>
+              <input
+                id="off-pick"
+                type="text"
+                required
+                value={offerPickup}
+                onChange={(e) => setOfferPickup(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="off-pay" className="block text-xs font-semibold">
+                Payment Terms
+              </label>
+              <input
+                id="off-pay"
+                type="text"
+                required
+                value={offerPayment}
+                onChange={(e) => setOfferPayment(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-3 flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-xs text-amber-900">
+                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                <span>Offers cannot exceed expiry and require FPO acceptance.</span>
+              </p>
+              <button
+                type="submit"
+                className="min-h-[46px] rounded-xl bg-[#1B5E20] px-6 text-sm font-bold text-white hover:bg-[#144718]"
+              >
+                Submit Buyer Offer
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+    </div>
+  );
+}
