@@ -891,7 +891,7 @@ export default function LoginPage() {
                   inert={!isSignUp}
                   className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-9 text-center"
                 >
-                  <div className="ms-hero-content space-y-4" key={`hero-left-${view}`}>
+                  <div className="ms-hero-content space-y-4">
                     <h2 className="text-3xl font-extrabold">Welcome back</h2>
                     <p className="mx-auto max-w-[260px] text-sm leading-relaxed text-emerald-100">
                       Login to compare net payouts, pool FPO collective lots,
@@ -918,7 +918,7 @@ export default function LoginPage() {
                   inert={isSignUp}
                   className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-9 text-center"
                 >
-                  <div className="ms-hero-content space-y-4" key={`hero-right-${view}`}>
+                  <div className="ms-hero-content space-y-4">
                     <h2 className="text-3xl font-extrabold">Hello there</h2>
                     <p className="mx-auto max-w-[260px] text-sm leading-relaxed text-emerald-100">
                       Begin your transparent collective selling journey with
