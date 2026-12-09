@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   );
 
   const optionsWithOverrides = baseOptions.map((opt) => {
-    const ov = overrideMap.get(opt.id);
+    const ov = overrideMap.get(opt.id) ?? overrideMap.get("all");
     if (!ov) return opt;
 
     const costs = [...opt.costs];

@@ -250,12 +250,22 @@ export async function generateGroundedAdvice(
     ].join("\n\n");
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const isGemini25 = model.includes("2.5");
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        const generationConfig: Record<string, unknown> = {
+          responseMimeType: "application/json",
+          temperature: 0.25,
+          maxOutputTokens: 2048,
+        };
+        if (isGemini25 && attempt === 0) {
+          generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+
         const res = await fetch(url, {
           method: "POST",
-          signal: AbortSignal.timeout(14_000),
+          signal: AbortSignal.timeout(16_000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: fullSystemPrompt }] },
@@ -265,11 +275,7 @@ export async function generateGroundedAdvice(
                 parts: [{ text: JSON.stringify(promptPayload) }],
               },
             ],
-            generationConfig: {
-              responseMimeType: "application/json",
-              temperature: 0.2,
-              maxOutputTokens: 1200,
-            },
+            generationConfig,
           }),
         });
 
@@ -279,7 +285,7 @@ export async function generateGroundedAdvice(
             attempt,
             status: res.status,
           });
-          if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+          if ((res.status === 400 || res.status === 429 || res.status >= 500) && attempt === 0) {
             continue;
           }
           break;
@@ -287,10 +293,14 @@ export async function generateGroundedAdvice(
 
         const json = (await res.json()) as {
           candidates?: Array<{
+            finishReason?: string;
             content?: { parts?: Array<{ text?: string }> };
           }>;
         };
-        const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+        const rawText = json.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? "")
+          .join("")
+          .trim();
         if (rawText) {
           const parsedJson = extractJsonObject(rawText);
           const validated = validateGeminiResponse(parsedJson, allowedIds);
@@ -309,8 +319,10 @@ export async function generateGroundedAdvice(
           console.error("[gemini-advisor]", {
             stage: "schema_validation",
             reason: validated.reason,
+            finishReason: json.candidates?.[0]?.finishReason,
           });
         }
+        if (attempt === 0) continue;
         break;
       } catch (err) {
         console.error("[gemini-advisor]", {

@@ -23,7 +23,8 @@ export default function NetbackPage() {
   const [grade, setGrade] = useState("Grade A");
   const [variety, setVariety] = useState("Red Nasik");
 
-  // Custom editable cost overrides for #1 market comparison sensitivity
+  // Custom editable cost overrides for market comparison sensitivity
+  const [overrideTarget, setOverrideTarget] = useState<string>("all");
   const [customTransport, setCustomTransport] = useState<string>("");
   const [customLoading, setCustomLoading] = useState<string>("");
   const [customCommissionPct, setCustomCommissionPct] = useState<string>("");
@@ -59,12 +60,7 @@ export default function NetbackPage() {
         customTransport || customLoading || customCommissionPct || customQualityDed
           ? [
               {
-                optionId:
-                  commodityId === "onion"
-                    ? "mkt-pune-onion"
-                    : commodityId === "soybean"
-                      ? "mkt-latur-soybean"
-                      : "mkt-sangli-turmeric",
+                optionId: overrideTarget || "all",
                 transportRupeesPerUnit: customTransport
                   ? Number(customTransport)
                   : undefined,
@@ -114,6 +110,7 @@ export default function NetbackPage() {
     unit,
     grade,
     variety,
+    overrideTarget,
     customTransport,
     customLoading,
     customCommissionPct,
@@ -126,6 +123,7 @@ export default function NetbackPage() {
 
   const askGeminiExplanation = async () => {
     setAiLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/assistant/explain", {
         method: "POST",
@@ -136,17 +134,21 @@ export default function NetbackPage() {
           quantity,
           unit,
           grade,
-          userQuestion: farmerNote || undefined,
+          userQuestion: farmerNote.trim() || undefined,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          explanation: GeminiStructuredResponse;
-          provider: string;
-          disclaimer: string;
-        };
-        setAiResult(data);
+      if (!res.ok) {
+        const errBody = (await res.json()) as { error?: { message?: string } };
+        throw new Error(errBody.error?.message ?? "AI explanation unavailable.");
       }
+      const data = (await res.json()) as {
+        explanation: GeminiStructuredResponse;
+        provider: string;
+        disclaimer: string;
+      };
+      setAiResult(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI explanation unavailable.");
     } finally {
       setAiLoading(false);
     }
@@ -252,7 +254,25 @@ export default function NetbackPage() {
         </div>
 
         {/* Custom Cost Assumptions */}
-        <div className="grid grid-cols-1 gap-4 border-t border-[#ECE7DA] pt-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 border-t border-[#ECE7DA] pt-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div>
+            <label htmlFor="nb-override-target" className="block text-xs font-semibold text-[#4B574B]">
+              Apply cost overrides to
+            </label>
+            <select
+              id="nb-override-target"
+              value={overrideTarget}
+              onChange={(e) => setOverrideTarget(e.target.value)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+            >
+              <option value="all">All Compared Markets</option>
+              {results.map((r) => (
+                <option key={r.optionId} value={r.optionId}>
+                  {r.marketName}
+                </option>
+              ))}
+            </select>
+          </div>
           <div>
             <label htmlFor="nb-transport" className="block text-xs font-semibold text-[#4B574B]">
               {t.costs.transport} override (₹/{unit})
@@ -383,7 +403,12 @@ export default function NetbackPage() {
               text={`${aiResult.explanation.headline}. ${aiResult.explanation.whyBetter} ${aiResult.explanation.whyHeadlineCanMislead}`}
             />
           </div>
-          <p className="text-sm text-[#182218]">{aiResult.explanation.whyBetter}</p>
+          <p className="text-sm font-medium text-[#182218]">
+            {aiResult.explanation.directAnswer ?? aiResult.explanation.whyBetter}
+          </p>
+          {aiResult.explanation.directAnswer && (
+            <p className="text-sm text-[#4B574B]">{aiResult.explanation.whyBetter}</p>
+          )}
           <p className="text-sm text-[#4B574B]">
             <strong>Headline vs Net:</strong> {aiResult.explanation.whyHeadlineCanMislead}
           </p>
@@ -391,6 +416,60 @@ export default function NetbackPage() {
             <strong>FPO Collective Insight:</strong> {aiResult.explanation.collectiveSellingAdvice}
           </p>
           <p className="text-xs text-[#6B5A3E]">{aiResult.disclaimer}</p>
+        </section>
+      )}
+
+      {/* Side-by-Side Market Comparison Summary */}
+      {results.length > 0 && (
+        <section
+          aria-label="Market Comparison Table"
+          className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-extrabold text-[#153F18]">
+              Side-by-Side Market Comparison ({results.length} options)
+            </h3>
+            {results.length > 1 && results[0] ? (
+              <span className="rounded-full bg-[#EBF3EB] px-3 py-1 text-xs font-bold text-[#153F18]">
+                Best Net: {results[0].marketName} ({formatINR(results[0].estimatedNetPaise)})
+              </span>
+            ) : null}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#ECE7DA] text-xs uppercase text-[#4B574B]">
+                  <th className="py-2 pr-3">Rank</th>
+                  <th className="py-2 pr-3">Market</th>
+                  <th className="py-2 pr-3">Headline / qtl</th>
+                  <th className="py-2 pr-3">Gross Value</th>
+                  <th className="py-2 pr-3">Total Costs</th>
+                  <th className="py-2 pr-3">Estimated Net</th>
+                  <th className="py-2">Net / qtl</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F0ECE0]">
+                {results.map((item) => (
+                  <tr
+                    key={item.optionId}
+                    className={item.rank === 1 ? "bg-[#F7FAF7] font-semibold" : ""}
+                  >
+                    <td className="py-2.5 pr-3">#{item.rank}</td>
+                    <td className="py-2.5 pr-3 text-[#153F18]">{item.marketName}</td>
+                    <td className="py-2.5 pr-3">{formatINR(item.headlinePricePerQuintalPaise)}</td>
+                    <td className="py-2.5 pr-3">{formatINR(item.grossValuePaise)}</td>
+                    <td className="py-2.5 pr-3 text-amber-900">
+                      -{formatINR(item.totalCostsPaise)}
+                    </td>
+                    <td className="py-2.5 pr-3 font-extrabold text-[#153F18]">
+                      {formatINR(item.estimatedNetPaise)}
+                    </td>
+                    <td className="py-2.5">{formatINR(item.estimatedNetPerQuintalPaise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

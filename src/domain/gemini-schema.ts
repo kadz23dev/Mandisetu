@@ -66,18 +66,38 @@ export function classifyAdvisorQuery(question?: string): QueryIntentCategory {
 
 export const GeminiStructuredResponseSchema = z.object({
   intentCategory: z.enum(QUERY_INTENT_CATEGORIES).optional(),
-  directAnswer: z.string().min(10).max(1600).optional(),
-  headline: z.string().min(5).max(200),
-  recommendedOptionLabel: z.string().min(2).max(120),
-  whyBetter: z.string().min(10).max(600),
-  whyHeadlineCanMislead: z.string().min(10).max(500),
-  costImpactSummary: z.string().min(5).max(500),
-  collectiveSellingAdvice: z.string().min(5).max(500),
-  lotReadinessReason: z.string().min(5).max(400),
-  nextSteps: z.array(z.string().max(240)).max(5).optional(),
-  missingInformation: z.array(z.string().max(200)).max(6),
-  limitationsDisclaimer: z.string().min(10).max(400),
-  citedRecordIds: z.array(z.string().max(100)).max(20),
+  directAnswer: z.string().min(5).max(2400).optional(),
+  headline: z.string().min(3).max(240),
+  recommendedOptionLabel: z.string().min(2).max(140).default("MandiSetu Market Analysis"),
+  whyBetter: z.string().min(3).max(1200).default("Based on available market and cost data."),
+  whyHeadlineCanMislead: z
+    .string()
+    .min(3)
+    .max(1000)
+    .default("Compare net realisation after transport, handling, and commission rather than headline rate alone."),
+  costImpactSummary: z
+    .string()
+    .min(3)
+    .max(1000)
+    .default("Itemised transport, loading, packaging, and commission costs are deducted from gross value."),
+  collectiveSellingAdvice: z
+    .string()
+    .min(3)
+    .max(1000)
+    .default("Check compatible FPO collective lots to share transport and improve buyer terms."),
+  lotReadinessReason: z
+    .string()
+    .min(2)
+    .max(800)
+    .default("Lot compatibility depends on commodity, grade, and harvest window."),
+  nextSteps: z.array(z.string().max(300)).max(6).optional(),
+  missingInformation: z.array(z.string().max(240)).max(8).default([]),
+  limitationsDisclaimer: z
+    .string()
+    .min(5)
+    .max(500)
+    .default("Figures are estimates based on available reference/demo data and entered assumptions, not guaranteed payouts."),
+  citedRecordIds: z.array(z.string().max(100)).max(20).default([]),
 });
 
 export type GeminiStructuredResponse = z.infer<
