@@ -45,6 +45,7 @@ export default function BuyersPage() {
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [orderEvents, setOrderEvents] = useState<OrderEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [submittingOffer, setSubmittingOffer] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,29 +136,40 @@ export default function BuyersPage() {
     e.preventDefault();
     setError(null);
     setFeedback(null);
-    const res = await fetch(`/api/buyer/lots/${offerLotId}/offers`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        priceRupeesPerUnit: offerPrice,
-        unit: "quintal",
-        quantity: offerQty,
-        qualityTerms: offerQuality,
-        pickupOrDeliveryTerms: offerPickup,
-        paymentTerms: offerPayment,
-        validUntil: "2026-12-20T18:00:00+05:30",
-      }),
-    });
-    const data = (await res.json()) as {
-      offer?: BuyerOffer;
-      error?: { message?: string };
-    };
-    if (!res.ok) {
-      setError(data.error?.message ?? "Failed to submit offer.");
+    if (!offerLotId) {
+      setError("Please select a target collective lot before submitting an offer.");
       return;
     }
-    setFeedback(`Submitted buyer offer ${data.offer?.id} at ₹${offerPrice}/quintal.`);
-    await loadData();
+    setSubmittingOffer(true);
+    try {
+      const res = await fetch(`/api/buyer/lots/${offerLotId}/offers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          priceRupeesPerUnit: offerPrice,
+          unit: "quintal",
+          quantity: offerQty,
+          qualityTerms: offerQuality,
+          pickupOrDeliveryTerms: offerPickup,
+          paymentTerms: offerPayment,
+          validUntil: "2026-12-20T18:00:00+05:30",
+        }),
+      });
+      const data = (await res.json()) as {
+        offer?: BuyerOffer;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setError(data.error?.message ?? "Failed to submit offer.");
+        return;
+      }
+      setFeedback(`Submitted buyer offer ${data.offer?.id} at ₹${offerPrice}/quintal.`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Network error while submitting offer.");
+    } finally {
+      setSubmittingOffer(false);
+    }
   };
 
   const handleAcceptOffer = async (offerId: string) => {
@@ -612,7 +624,7 @@ export default function BuyersPage() {
             onSubmit={handleSubmitOffer}
             className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3"
           >
-            <div>
+            <div className="sm:col-span-3">
               <label htmlFor="off-lot" className="block text-xs font-semibold">
                 Target Collective Lot
               </label>
@@ -620,13 +632,17 @@ export default function BuyersPage() {
                 id="off-lot"
                 value={offerLotId}
                 onChange={(e) => setOfferLotId(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+                className="mt-1 min-h-[44px] w-full truncate rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 pr-8 text-sm"
               >
-                {lots.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.title} ({l.id})
-                  </option>
-                ))}
+                {lots.length === 0 ? (
+                  <option value="">No collective lots available yet</option>
+                ) : (
+                  lots.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.title} • {l.targetQuantity} {l.unit} ({l.status})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -696,18 +712,33 @@ export default function BuyersPage() {
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               />
             </div>
-            <div className="sm:col-span-3 flex items-center justify-between">
+            <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-3">
               <p className="flex items-center gap-1.5 text-xs text-amber-900">
-                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Offers cannot exceed expiry and require FPO acceptance.</span>
               </p>
               <button
                 type="submit"
-                className="min-h-[46px] rounded-xl bg-[#1B5E20] px-6 text-sm font-bold text-white hover:bg-[#144718]"
+                disabled={submittingOffer || lots.length === 0}
+                className="min-h-[46px] rounded-xl bg-[#1B5E20] px-6 text-sm font-bold text-white hover:bg-[#144718] disabled:opacity-50"
               >
-                Submit Buyer Offer
+                {submittingOffer ? "Submitting Offer..." : "Submit Buyer Offer"}
               </button>
             </div>
+            {(feedback || error) && (
+              <div className="sm:col-span-3">
+                {feedback && (
+                  <div role="status" className="rounded-xl border border-[#1B5E20]/30 bg-[#EBF3EB] px-4 py-3 text-sm font-medium text-[#153F18]">
+                    {feedback}
+                  </div>
+                )}
+                {error && (
+                  <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+                    {error}
+                  </div>
+                )}
+              </div>
+            )}
           </form>
         </section>
       )}
