@@ -13,10 +13,8 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { ref, set } from "firebase/database";
 import {
   AlertCircle,
-  ArrowRight,
   CheckCircle2,
   Globe,
   KeyRound,
@@ -63,7 +61,7 @@ const ROLE_OPTIONS: Array<{
   },
 ];
 
-function getRoleLandingRoute(role: SelectableRole): string {
+function getRoleLandingRoute(role: UserRole): string {
   if (role === "fpo_manager") return "/fpo";
   if (role === "buyer") return "/buyers";
   return "/";
@@ -115,21 +113,7 @@ export default function LoginPage() {
     chosenName: string,
     chosenRole: SelectableRole
   ) => {
-    const fb = getFirebaseClient();
-    if (fb.database) {
-      try {
-        await set(ref(fb.database, `users/${user.uid}`), {
-          uid: user.uid,
-          displayName: chosenName || user.displayName || user.email || "Member",
-          role: chosenRole,
-          district,
-          preferredLocale: locale,
-          updatedAt: new Date().toISOString(),
-        });
-      } catch {
-        // Ignore if RTDB rules restrict direct write
-      }
-    }
+    let landingRole: UserRole = chosenRole;
 
     if (firebaseConfigured) {
       const idToken = await user.getIdToken();
@@ -141,6 +125,8 @@ export default function LoginPage() {
           idToken,
           role: chosenRole,
           displayName: chosenName || user.displayName || undefined,
+          district: district.trim() || "Pune",
+          preferredLocale: locale,
         }),
       });
       if (!res.ok) {
@@ -149,12 +135,16 @@ export default function LoginPage() {
           err.error?.message ?? "Failed to verify session with server."
         );
       }
+      const data = (await res.json()) as { actor?: { role?: UserRole } | null };
+      if (data.actor?.role) {
+        landingRole = data.actor.role;
+      }
       await refreshSession();
     } else {
       await switchDemoRole(chosenRole);
     }
 
-    router.push(getRoleLandingRoute(chosenRole));
+    router.push(getRoleLandingRoute(landingRole));
   };
 
   const handleAuthSubmit = async (
@@ -182,6 +172,7 @@ export default function LoginPage() {
         );
         const finalName = displayName.trim() || "MandiSetu Member";
         await updateProfile(cred.user, { displayName: finalName });
+        setStatusMsg("Account created! Signing you in...");
         await finishLoginAndRedirect(cred.user, finalName, selectedRole);
       } else {
         const cred = await signInWithEmailAndPassword(
@@ -189,6 +180,7 @@ export default function LoginPage() {
           email.trim(),
           password
         );
+        setStatusMsg("Signed in! Opening your workspace...");
         await finishLoginAndRedirect(
           cred.user,
           cred.user.displayName || displayName,
@@ -196,9 +188,21 @@ export default function LoginPage() {
         );
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Authentication failed."
-      );
+      const msg = err instanceof Error ? err.message : "Authentication failed.";
+      if (msg.includes("auth/email-already-in-use")) {
+        setView("signin");
+        setStatusMsg(
+          "An account with this email already exists — switched to Login so you can sign in."
+        );
+      } else if (
+        msg.includes("auth/invalid-credential") ||
+        msg.includes("auth/wrong-password") ||
+        msg.includes("auth/user-not-found")
+      ) {
+        setErrorMsg("Incorrect email or password. Please check your credentials or create an account.");
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -295,10 +299,10 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-[#F7F4EC] text-[#182218] flex flex-col justify-between">
-      {/* Compact Header */}
+      {/* Compact Header (No unauthenticated Dashboard bypass) */}
       <header className="w-full px-4 py-4 sm:px-8">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B5E20] text-white shadow-sm">
               <Wheat className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -310,7 +314,7 @@ export default function LoginPage() {
                 {t.brandTagline}
               </span>
             </div>
-          </Link>
+          </div>
 
           <div className="flex items-center gap-2">
             <div className="relative flex items-center">
@@ -334,13 +338,6 @@ export default function LoginPage() {
                 ))}
               </select>
             </div>
-            <Link
-              href="/"
-              className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-[#D8D3C4] bg-white px-3 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
-            >
-              <span>Dashboard</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
           </div>
         </div>
       </header>
@@ -401,17 +398,13 @@ export default function LoginPage() {
         <div
           className={`auth-stage ${
             isSignUp ? "is-signup" : ""
-          } w-full rounded-3xl border border-[#E4DFD0] bg-white shadow-xl md:min-h-[560px]`}
+          } w-full rounded-3xl border border-[#E4DFD0] bg-white shadow-xl`}
         >
           {/* Desktop Sign In Form (Left Half) */}
           <section
             aria-hidden={isSignUp}
             inert={isSignUp}
-            className={`auth-panel p-6 sm:p-8 md:absolute md:top-0 md:left-0 md:h-full md:w-1/2 md:flex md:flex-col md:justify-center ${
-              isSignUp
-                ? "hidden md:flex md:translate-x-full md:opacity-0 md:pointer-events-none"
-                : "block md:translate-x-0 md:opacity-100 md:z-20"
-            }`}
+            className="auth-panel auth-panel-signin p-6 sm:p-8"
           >
             <div className="space-y-4">
               <div className="text-center">
@@ -515,6 +508,22 @@ export default function LoginPage() {
                 >
                   {busy ? t.forms.loading : "Sign In"}
                 </button>
+
+                <p className="text-center text-xs text-[#4B574B]">
+                  New to MandiSetu?{" "}
+                  <button
+                    type="button"
+                    tabIndex={isSignUp ? -1 : 0}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                      setView("signup");
+                    }}
+                    className="font-bold text-[#1B5E20] hover:underline"
+                  >
+                    Create Account
+                  </button>
+                </p>
               </form>
 
               {!firebaseConfigured && (
@@ -544,11 +553,7 @@ export default function LoginPage() {
           <section
             aria-hidden={!isSignUp}
             inert={!isSignUp}
-            className={`auth-panel p-6 sm:p-8 md:absolute md:top-0 md:left-0 md:h-full md:w-1/2 md:flex md:flex-col md:justify-center ${
-              isSignUp
-                ? "block md:translate-x-full md:opacity-100 md:z-20"
-                : "hidden md:flex md:translate-x-0 md:opacity-0 md:pointer-events-none"
-            }`}
+            className="auth-panel auth-panel-signup p-6 sm:p-8"
           >
             <div className="space-y-3.5">
               <div className="text-center">
@@ -665,6 +670,22 @@ export default function LoginPage() {
                 >
                   {busy ? t.forms.loading : "Create Account"}
                 </button>
+
+                <p className="text-center text-xs text-[#4B574B]">
+                  Already registered?{" "}
+                  <button
+                    type="button"
+                    tabIndex={!isSignUp ? -1 : 0}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                      setView("signin");
+                    }}
+                    className="font-bold text-[#1B5E20] hover:underline"
+                  >
+                    Login
+                  </button>
+                </p>
               </form>
 
               {fbUser && (
@@ -678,24 +699,16 @@ export default function LoginPage() {
             </div>
           </section>
 
-          {/* Desktop Sliding Overlay Panel (Smooth left <-> right sweep!) */}
-          <div
-            className={`auth-overlay-container hidden md:block md:absolute md:top-0 md:left-1/2 md:h-full md:w-1/2 md:overflow-hidden md:z-30 ${
-              isSignUp ? "-translate-x-full" : "translate-x-0"
-            }`}
-          >
-            <div
-              className={`auth-overlay-track relative h-full w-[200%] text-white flex ${
-                isSignUp ? "translate-x-0" : "-translate-x-1/2"
-              }`}
-            >
+          {/* Desktop Sliding Overlay Panel (Smooth left <-> right sweep) */}
+          <div className="auth-overlay-container hidden md:block">
+            <div className="auth-overlay-track">
               <div className="auth-hero-bg absolute inset-0" aria-hidden="true" />
 
               {/* Overlay Left Half — visible during Sign Up */}
               <div
                 aria-hidden={!isSignUp}
                 inert={!isSignUp}
-                className="relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
+                className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
               >
                 <h2 className="text-3xl font-extrabold">Welcome back</h2>
                 <p className="mt-3 text-sm leading-relaxed text-emerald-100">
@@ -705,7 +718,11 @@ export default function LoginPage() {
                 <button
                   type="button"
                   tabIndex={!isSignUp ? -1 : 0}
-                  onClick={() => setView("signin")}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStatusMsg(null);
+                    setView("signin");
+                  }}
                   className="mt-7 min-h-[44px] rounded-full border-2 border-white px-8 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
                 >
                   Login
@@ -716,7 +733,7 @@ export default function LoginPage() {
               <div
                 aria-hidden={isSignUp}
                 inert={isSignUp}
-                className="relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
+                className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
               >
                 <h2 className="text-3xl font-extrabold">Hello there</h2>
                 <p className="mt-3 text-sm leading-relaxed text-emerald-100">
@@ -726,7 +743,11 @@ export default function LoginPage() {
                 <button
                   type="button"
                   tabIndex={isSignUp ? -1 : 0}
-                  onClick={() => setView("signup")}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStatusMsg(null);
+                    setView("signup");
+                  }}
                   className="mt-7 min-h-[44px] rounded-full border-2 border-white px-8 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
                 >
                   Create Account

@@ -81,10 +81,10 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
       await expect(loginPrompt).toBeVisible();
       await page.goto("/login");
       await expect(
-        page.getByRole("button", { name: "Sign In", exact: true })
+        page.getByRole("button", { name: "Sign In", exact: true }).first()
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Create Account" })
+        page.getByRole("button", { name: "Create Account", exact: true }).first()
       ).toBeVisible();
     } else {
       await page.locator("#plg-qty").fill("10");
@@ -120,5 +120,39 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
         page.getByText(/Append-Only Event History/i).first()
       ).toBeVisible();
     }
+  });
+
+  test("login page removes direct dashboard bypass and smoothly glides between Login and Create Account", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/login");
+    await page.waitForLoadState("networkidle");
+
+    // No direct Dashboard bypass button in /login header
+    await expect(page.getByRole("link", { name: /Dashboard/i })).toHaveCount(0);
+
+    const stage = page.locator(".auth-stage");
+    const overlay = page.locator(".auth-overlay-container");
+    await expect(stage).not.toHaveClass(/is-signup/);
+
+    const transitionDuration = await overlay.evaluate(
+      (el) => getComputedStyle(el).transitionDuration
+    );
+    expect(transitionDuration).toContain("0.6s");
+
+    // Switch to Create Account
+    await page
+      .locator(".auth-overlay-right")
+      .getByRole("button", { name: "Create Account" })
+      .click();
+    await expect(stage).toHaveClass(/is-signup/);
+
+    // Switch back to Login
+    await page
+      .locator(".auth-overlay-left")
+      .getByRole("button", { name: "Login" })
+      .click();
+    await expect(stage).not.toHaveClass(/is-signup/);
   });
 });

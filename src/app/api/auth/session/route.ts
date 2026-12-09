@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { UserRole } from "@/domain/types";
 import { getFirebaseAdmin, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import { apiError, zodValidationError } from "@/lib/security/api-response";
 import {
+  type AuthenticatedActor,
   DEMO_COOKIE_NAME,
   getDemoActorForRole,
   resolveActor,
@@ -11,6 +13,7 @@ import {
   signDemoSessionPayload,
 } from "@/lib/security/auth-guard";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { verifySameOriginIfPresent } from "@/lib/security/route-helpers";
 
 const SessionPostSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -18,6 +21,8 @@ const SessionPostSchema = z.discriminatedUnion("mode", [
     idToken: z.string().min(20),
     role: z.enum(["farmer", "fpo_manager", "buyer"]).optional(),
     displayName: z.string().min(2).max(80).optional(),
+    district: z.string().min(2).max(80).optional(),
+    preferredLocale: z.string().min(2).max(10).optional(),
   }),
   z.object({
     mode: z.literal("demo_sandbox"),
@@ -34,6 +39,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!verifySameOriginIfPresent(request)) {
+    return apiError(403, "FORBIDDEN", "Cross-origin session mutation rejected.");
+  }
+
   const ip = request.headers.get("x-forwarded-for") ?? "local";
   const rl = checkRateLimit(`auth:${ip}`, 20, 60_000);
   if (!rl.allowed) {
@@ -71,23 +80,35 @@ export async function POST(request: Request) {
       const decoded = await admin.auth.verifyIdToken(parsed.data.idToken, true);
       const userRef = admin.db.ref(`users/${decoded.uid}`);
       const existingSnap = await userRef.get();
+
+      let finalRole: UserRole;
+      let finalName: string;
+      let finalFpoId: string | undefined;
+      let finalBuyerOrgId: string | undefined;
+
       if (!existingSnap.exists()) {
-        // Initial non-admin role bootstrap
+        // Initial non-admin role registration bound securely on first session creation
         const requestedRole = parsed.data.role ?? "farmer";
+        finalRole = requestedRole;
+        finalName =
+          parsed.data.displayName || decoded.name || decoded.email || "Farmer";
         const fpoId =
           requestedRole === "fpo_manager" || requestedRole === "farmer"
             ? "fpo-sahyadri"
             : null;
         const buyerOrgId =
           requestedRole === "buyer" ? "buyer-freshchain" : null;
+        finalFpoId = fpoId ?? undefined;
+        finalBuyerOrgId = buyerOrgId ?? undefined;
+
         await userRef.set({
           uid: decoded.uid,
-          displayName:
-            parsed.data.displayName || decoded.name || decoded.email || "Farmer",
+          displayName: finalName,
           role: requestedRole,
           fpoId,
           buyerOrgId,
-          preferredLocale: "mr",
+          district: parsed.data.district ?? "Pune",
+          preferredLocale: parsed.data.preferredLocale ?? "mr",
           createdAt: new Date().toISOString(),
         });
         if (fpoId) {
@@ -97,6 +118,28 @@ export async function POST(request: Request) {
           await admin.db
             .ref(`buyer_members/${buyerOrgId}/${decoded.uid}`)
             .set(true);
+        }
+      } else {
+        const profile = existingSnap.val() as {
+          role?: UserRole;
+          displayName?: string;
+          fpoId?: string;
+          buyerOrgId?: string;
+        } | null;
+        finalRole = profile?.role ?? "farmer";
+        finalName =
+          profile?.displayName ||
+          decoded.name ||
+          decoded.email ||
+          "MandiSetu User";
+        finalFpoId = profile?.fpoId;
+        finalBuyerOrgId = profile?.buyerOrgId;
+
+        if (parsed.data.preferredLocale) {
+          await userRef.update({
+            preferredLocale: parsed.data.preferredLocale,
+            updatedAt: new Date().toISOString(),
+          });
         }
       }
 
@@ -113,7 +156,15 @@ export async function POST(request: Request) {
         maxAge: expiresIn / 1000,
       });
 
-      const actor = await resolveActor(request);
+      const actor: AuthenticatedActor = {
+        uid: decoded.uid,
+        displayName: finalName,
+        role: finalRole,
+        fpoId: finalFpoId,
+        buyerOrgId: finalBuyerOrgId,
+        isDemoSession: false,
+        authProvider: "firebase",
+      };
       return NextResponse.json({ actor });
     } catch {
       return apiError(401, "UNAUTHENTICATED", "Invalid or expired Firebase ID token.");
@@ -144,7 +195,10 @@ export async function POST(request: Request) {
   });
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  if (!verifySameOriginIfPresent(request)) {
+    return apiError(403, "FORBIDDEN", "Cross-origin sign-out rejected.");
+  }
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE_NAME);
   cookieStore.delete(DEMO_COOKIE_NAME);
