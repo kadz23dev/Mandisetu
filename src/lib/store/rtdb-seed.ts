@@ -56,6 +56,18 @@ export async function ensureRtdbSeeded(db: Database): Promise<void> {
         audit_events: mapById(SEED_AUDIT_EVENTS, (x) => x.id),
       })
     );
+  } else {
+    const priceSnap = await db.ref("market_prices").get();
+    const existingPrices = (priceSnap.val() ?? {}) as Record<string, unknown>;
+    const missingPrices: Record<string, unknown> = {};
+    for (const item of SEED_MARKET_PRICES) {
+      if (!(item.id in existingPrices)) {
+        missingPrices[item.id] = item;
+      }
+    }
+    if (Object.keys(missingPrices).length > 0) {
+      await db.ref("market_prices").update(stripUndefined(missingPrices));
+    }
   }
   markRtdbSeededFlag();
 }
