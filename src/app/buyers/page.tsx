@@ -1,7 +1,21 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ShieldAlert, Store } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Boxes,
+  Building2,
+  CheckCircle2,
+  ClipboardList,
+  IndianRupee,
+  PackageSearch,
+  Plus,
+  Search,
+  ShieldAlert,
+  Store,
+  Tag,
+  Truck,
+} from "lucide-react";
 import { formatINR } from "@/domain/money";
 import type {
   BuyerInquiry,
@@ -10,6 +24,7 @@ import type {
   BuyerRequirement,
   BuyerReviewStatus,
   CollectiveLot,
+  SalesOrder,
 } from "@/domain/types";
 import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
@@ -37,8 +52,18 @@ export default function BuyersPage() {
   const [offers, setOffers] = useState<BuyerOffer[]>([]);
   const [inquiries, setInquiries] = useState<BuyerInquiry[]>([]);
   const [lots, setLots] = useState<CollectiveLot[]>([]);
+  const [orders, setOrders] = useState<SalesOrder[]>([]);
+  const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Browse Produce filters
+  const [lotSearch, setLotSearch] = useState("");
+  const [lotCommFilter, setLotCommFilter] = useState("all");
+  const [lotGradeFilter, setLotGradeFilter] = useState("all");
+  const [lotMinQty, setLotMinQty] = useState(0);
+  const [lotSort, setLotSort] = useState<"qty_desc" | "qty_asc">("qty_desc");
+  const [offerFilter, setOfferFilter] = useState<"all" | "submitted" | "accepted" | "rejected" | "withdrawn">("all");
 
   // Farmer / FPO buyer connectivity inquiry form
   const [inqBuyerId, setInqBuyerId] = useState("buyer-freshchain");
@@ -59,34 +84,49 @@ export default function BuyersPage() {
   // Buyer create purchase requirement form
   const [reqCommodity, setReqCommodity] = useState("onion");
   const [reqVariety, setReqVariety] = useState("Red Nasik");
+  const [reqGrade, setReqGrade] = useState("Grade A");
   const [reqQty, setReqQty] = useState(100);
   const [reqArea, setReqArea] = useState("Vashi APMC, Navi Mumbai");
-  const reqPrice = 2680;
+  const [reqPrice, setReqPrice] = useState(2680);
+  const [reqWinStart, setReqWinStart] = useState("2026-12-10");
+  const [reqWinEnd, setReqWinEnd] = useState("2026-12-20");
+  const [reqTerms, setReqTerms] = useState("48h NEFT after weighbridge slip, breathable mesh bags");
 
   const loadData = useCallback(async () => {
     if (firebaseConfigured && !actor) {
+      setLoading(false);
       return;
     }
+    setLoading(true);
     setError(null);
-    const [bRes, lRes] = await Promise.all([
-      fetch("/api/buyer/marketplace", { cache: "no-store" }),
-      fetch("/api/fpo/lots", { cache: "no-store" }),
-    ]);
-    if (bRes.ok) {
-      const bd = (await bRes.json()) as {
-        profiles: BuyerProfile[];
-        requirements: BuyerRequirement[];
-        offers: BuyerOffer[];
-        inquiries?: BuyerInquiry[];
-      };
-      setProfiles(bd.profiles);
-      setRequirements(bd.requirements);
-      setOffers(bd.offers);
-      setInquiries(bd.inquiries ?? []);
-    }
-    if (lRes.ok) {
-      const ld = (await lRes.json()) as { lots: Array<{ lot: CollectiveLot }> };
-      setLots(ld.lots.map((x) => x.lot));
+    try {
+      const [bRes, lRes, oRes] = await Promise.all([
+        fetch("/api/buyer/marketplace", { cache: "no-store" }),
+        fetch("/api/fpo/lots", { cache: "no-store" }),
+        fetch("/api/fpo/orders", { cache: "no-store" }),
+      ]);
+      if (bRes.ok) {
+        const bd = (await bRes.json()) as {
+          profiles: BuyerProfile[];
+          requirements: BuyerRequirement[];
+          offers: BuyerOffer[];
+          inquiries?: BuyerInquiry[];
+        };
+        setProfiles(bd.profiles);
+        setRequirements(bd.requirements);
+        setOffers(bd.offers);
+        setInquiries(bd.inquiries ?? []);
+      }
+      if (lRes.ok) {
+        const ld = (await lRes.json()) as { lots: Array<{ lot: CollectiveLot }> };
+        setLots(ld.lots.map((x) => x.lot));
+      }
+      if (oRes.ok) {
+        const od = (await oRes.json()) as { orders?: SalesOrder[] };
+        setOrders(od.orders ?? []);
+      }
+    } finally {
+      setLoading(false);
     }
   }, [firebaseConfigured, actor]);
 
@@ -172,38 +212,185 @@ export default function BuyersPage() {
     await loadData();
   };
 
+  const isBuyerRole = actor?.role === "buyer";
+  const myProfile = useMemo(
+    () => profiles.find((p) => p.orgId === actor?.buyerOrgId) ?? profiles[0],
+    [profiles, actor?.buyerOrgId]
+  );
+
+  const filteredLots = useMemo(() => {
+    const q = lotSearch.trim().toLowerCase();
+    return lots
+      .filter((l) => {
+        if (lotCommFilter !== "all" && l.commodityId !== lotCommFilter) return false;
+        if (lotGradeFilter !== "all" && !l.acceptedGrades.includes(lotGradeFilter)) return false;
+        if (l.targetQuantity < lotMinQty) return false;
+        if (
+          q &&
+          !l.title.toLowerCase().includes(q) &&
+          !l.variety.toLowerCase().includes(q) &&
+          !l.pickupArea.toLowerCase().includes(q) &&
+          !l.fpoName.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        lotSort === "qty_desc"
+          ? b.targetQuantity - a.targetQuantity
+          : a.targetQuantity - b.targetQuantity
+      );
+  }, [lots, lotSearch, lotCommFilter, lotGradeFilter, lotMinQty, lotSort]);
+
+  const filteredOffers = useMemo(() => {
+    if (offerFilter === "all") return offers;
+    return offers.filter((o) => o.status === offerFilter);
+  }, [offers, offerFilter]);
+
+  const activeReqsCount = requirements.filter((r) => r.status === "open").length;
+  const submittedOffersCount = offers.filter((o) => o.status === "submitted").length;
+  const acceptedOffersCount = offers.filter((o) => o.status === "accepted").length;
+  const activeOrdersCount = orders.filter((o) => o.status !== "settled").length;
+  const pendingDeliveriesCount = orders.filter(
+    (o) => !["delivered", "settlement_pending", "partially_settled", "settled"].includes(o.status)
+  ).length;
+  const totalProcurementPaise = orders.reduce(
+    (sum, o) => sum + o.acceptedPricePaise * o.acceptedQuantity,
+    0
+  );
+
   return (
     <RolePageGuard allowedRoles={["farmer", "fpo_manager", "buyer", "admin"]}>
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-[#153F18]">
-            {t.nav.buyers}
-          </h2>
-          <p className="mt-1 text-sm text-[#4B574B]">
-            Platform-reviewed status indicates document review on MandiSetu — NOT
-            government verification.
-          </p>
-        </div>
-        {actor?.isDemoSession && (
-          <div className="flex flex-wrap gap-2">
-            {(["buyer", "fpo_manager", "farmer"] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => void switchDemoRole(r)}
-                className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
-                  actor.role === r
-                    ? "border-[#1B5E20] bg-[#1B5E20] text-white"
-                    : "border-[#D8D3C4] bg-white"
-                }`}
-              >
-                {t.roles[r]}
-              </button>
-            ))}
+      <section id="dashboard" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold text-[#153F18]">
+              {isBuyerRole ? "Buyer Procurement Workspace" : t.nav.buyers}
+            </h2>
+            <p className="mt-1 text-sm text-[#4B574B]">
+              Platform-reviewed status indicates document review on MandiSetu — NOT
+              government verification.
+            </p>
           </div>
+          {actor?.isDemoSession && (
+            <div className="flex flex-wrap gap-2">
+              {(["buyer", "fpo_manager", "farmer"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => void switchDemoRole(r)}
+                  className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
+                    actor.role === r
+                      ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                      : "border-[#D8D3C4] bg-white"
+                  }`}
+                >
+                  {t.roles[r]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Buyer 6-KPI Procurement Dashboard */}
+        {(isBuyerRole || actor?.role === "admin") && (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
+                  <ClipboardList className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Active Reqs</span>
+                </p>
+                <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+                  {activeReqsCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
+                  <Tag className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Submitted Offers</span>
+                </p>
+                <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+                  {submittedOffersCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Accepted Offers</span>
+                </p>
+                <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+                  {acceptedOffersCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
+                  <Boxes className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Active Orders</span>
+                </p>
+                <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+                  {activeOrdersCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
+                  <Truck className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Pending Delivery</span>
+                </p>
+                <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+                  {pendingDeliveriesCount}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
+                  <IndianRupee className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Procurement Value</span>
+                </p>
+                <p className="mt-2 text-xl font-extrabold text-[#153F18] tabular-nums">
+                  {formatINR(totalProcurementPaise)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE5DC] bg-[#F7FAF7] p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="#requirements"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Create Purchase Requirement</span>
+                </a>
+                <a
+                  href="#browse"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
+                >
+                  <PackageSearch className="h-4 w-4" aria-hidden="true" />
+                  <span>Browse Collective Lots ({lots.length})</span>
+                </a>
+                <Link
+                  href="/orders"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
+                >
+                  <Truck className="h-4 w-4" aria-hidden="true" />
+                  <span>Orders &amp; Deliveries</span>
+                </Link>
+              </div>
+              {myProfile && (
+                <span
+                  className={`rounded-full border px-3 py-1 text-[11px] font-bold ${reviewBadgeStyle(
+                    myProfile.reviewStatus
+                  )}`}
+                >
+                  {myProfile.orgName}: {t.reviewStatus[myProfile.reviewStatus]}
+                </span>
+              )}
+            </div>
+          </>
         )}
-      </div>
+      </section>
 
       {feedback && (
         <div role="status" className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-medium text-emerald-950">
@@ -217,6 +404,154 @@ export default function BuyersPage() {
       )}
 
       <SignInPromptCard featureName="Buyer Marketplace & Offers" />
+
+      {/* Browse Published FPO Collective Lots (Approved Buyers & FPO/Admin) */}
+      {(isBuyerRole || actor?.role === "admin") && (
+        <section id="browse" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-lg font-extrabold text-[#153F18]">
+                <PackageSearch className="h-5 w-5 text-[#1B5E20]" aria-hidden="true" />
+                <span>Browse Collective Lots ({filteredLots.length})</span>
+              </h3>
+              <p className="text-xs text-[#4B574B]">
+                Verified FPO bulk lots ready for procurement offers. Private farmer identities are never exposed.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="relative lg:col-span-2">
+              <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[#5A665A]" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Search collective lots by crop, variety, FPO, or location"
+                placeholder="Search variety, FPO, or location..."
+                value={lotSearch}
+                onChange={(e) => setLotSearch(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] pl-9 pr-3 text-sm"
+              />
+            </div>
+            <select
+              aria-label="Filter by commodity"
+              value={lotCommFilter}
+              onChange={(e) => setLotCommFilter(e.target.value)}
+              className="min-h-[42px] rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+            >
+              <option value="all">All Commodities</option>
+              <option value="onion">Onion</option>
+              <option value="soybean">Soybean</option>
+              <option value="turmeric">Turmeric</option>
+            </select>
+            <select
+              aria-label="Filter by grade"
+              value={lotGradeFilter}
+              onChange={(e) => setLotGradeFilter(e.target.value)}
+              className="min-h-[42px] rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+            >
+              <option value="all">All Grades</option>
+              <option value="Grade A">Grade A</option>
+              <option value="Grade B">Grade B</option>
+              <option value="FAQ">FAQ</option>
+            </select>
+            <select
+              aria-label="Sort collective lots"
+              value={lotSort}
+              onChange={(e) => setLotSort(e.target.value as "qty_desc" | "qty_asc")}
+              className="min-h-[42px] rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+            >
+              <option value="qty_desc">Largest Quantity First</option>
+              <option value="qty_asc">Smallest Quantity First</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#4B574B]">
+            <label htmlFor="lot-min-qty" className="font-semibold">
+              Min Target Qty (qtl):
+            </label>
+            <input
+              id="lot-min-qty"
+              type="number"
+              min="0"
+              value={lotMinQty}
+              onChange={(e) => setLotMinQty(Number(e.target.value))}
+              className="min-h-[36px] w-24 rounded-lg border border-[#D8D3C4] bg-[#FAF8F3] px-2 text-xs"
+            />
+            {(lotSearch || lotCommFilter !== "all" || lotGradeFilter !== "all" || lotMinQty > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLotSearch("");
+                  setLotCommFilter("all");
+                  setLotGradeFilter("all");
+                  setLotMinQty(0);
+                }}
+                className="font-bold text-[#1B5E20] underline"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-6 text-center text-sm text-[#4B574B]">
+              Loading collective lots...
+            </div>
+          ) : filteredLots.length === 0 ? (
+            <div className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-6 text-center text-sm text-[#4B574B]">
+              No collective lots match your current filters.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {filteredLots.map((lot) => (
+                <article
+                  key={lot.id}
+                  className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-5 flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full bg-[#EBF3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#153F18]">
+                        {lot.fpoName}
+                      </span>
+                      <span className="rounded-full bg-white border border-[#D8D3C4] px-2.5 py-0.5 text-[11px] font-bold uppercase">
+                        {lot.status}
+                      </span>
+                    </div>
+                    <h4 className="mt-2 text-base font-extrabold text-[#153F18]">
+                      {lot.title}
+                    </h4>
+                    <p className="mt-1 text-xs text-[#4B574B]">
+                      {lot.commodityId.toUpperCase()} ({lot.variety}) • Grades:{" "}
+                      <strong>{lot.acceptedGrades.join(", ")}</strong>
+                    </p>
+                    <p className="mt-1 text-xs text-[#4B574B]">
+                      Target: <strong>{lot.targetQuantity} {lot.unit}</strong> • Pickup:{" "}
+                      {lot.pickupArea} • Harvest: {lot.harvestWindowStart} to{" "}
+                      {lot.harvestWindowEnd}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[#E4DFD0] pt-3">
+                    <span className="text-[11px] text-[#5A665A]">
+                      Direct FPO bulk lot
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOfferLotId(lot.id);
+                        setOfferQty(lot.targetQuantity);
+                        document.getElementById("offer-form")?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      className="min-h-[38px] rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+                    >
+                      Submit Offer →
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Buyer Directory */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -247,7 +582,7 @@ export default function BuyersPage() {
       </section>
 
       {/* Buyer Requirements */}
-      <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+      <section id="requirements" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
         <h3 className="text-lg font-extrabold text-[#153F18]">
           Active Buyer Purchase Requirements ({requirements.length})
         </h3>
@@ -283,12 +618,35 @@ export default function BuyersPage() {
       </section>
 
       {/* Competing Offers on Collective Lots */}
-      <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
-        <h3 className="text-lg font-extrabold text-[#153F18]">
-          Buyer Offers on FPO Collective Lots ({offers.length})
-        </h3>
+      <section id="offers" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-extrabold text-[#153F18]">
+            {isBuyerRole ? `My Submitted Offers (${filteredOffers.length})` : `Buyer Offers on FPO Collective Lots (${offers.length})`}
+          </h3>
+          <div className="flex flex-wrap gap-1.5">
+            {(["all", "submitted", "accepted", "rejected", "withdrawn"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setOfferFilter(st)}
+                className={`min-h-[34px] rounded-full px-3 text-xs font-bold capitalize ${
+                  offerFilter === st
+                    ? "bg-[#1B5E20] text-white"
+                    : "border border-[#D8D3C4] bg-[#FAF8F3] text-[#4B574B]"
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="mt-4 space-y-3">
-          {offers.map((off) => (
+          {filteredOffers.length === 0 ? (
+            <p className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4 text-xs text-[#4B574B]">
+              No offers in this category yet.
+            </p>
+          ) : (
+            filteredOffers.map((off) => (
             <div
               key={off.id}
               className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4 flex flex-wrap items-center justify-between gap-4"
@@ -377,7 +735,7 @@ export default function BuyersPage() {
                   )}
               </div>
             </div>
-          ))}
+          )))}
         </div>
       </section>
 
@@ -495,7 +853,7 @@ export default function BuyersPage() {
 
       {/* Buyer Offer Submission Form (visible for Buyer/Admin role) */}
       {(actor?.role === "buyer" || actor?.role === "admin") && (
-        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <section id="offer-form" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
           <h3 className="text-lg font-extrabold text-[#153F18]">
             Submit Offer on Collective Lot
           </h3>
@@ -620,14 +978,14 @@ export default function BuyersPage() {
                 body: JSON.stringify({
                   commodityId: reqCommodity,
                   varietySpec: reqVariety,
-                  acceptedGrades: ["Grade A"],
+                  acceptedGrades: [reqGrade],
                   quantityMinQuintal: Math.max(10, Math.round(reqQty * 0.5)),
                   quantityTargetQuintal: reqQty,
                   deliveryArea: reqArea,
-                  deliveryWindowStart: "2026-12-10",
-                  deliveryWindowEnd: "2026-12-20",
+                  deliveryWindowStart: reqWinStart,
+                  deliveryWindowEnd: reqWinEnd,
                   offeredPriceRupeesPerQuintal: reqPrice,
-                  terms: "48h NEFT after weighbridge slip",
+                  terms: reqTerms,
                   expiresAt: "2026-12-30T23:59:59Z",
                 }),
               });
@@ -639,19 +997,22 @@ export default function BuyersPage() {
               setFeedback("Purchase requirement published.");
               await loadData();
             }}
-            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5 items-end"
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end"
           >
             <div>
               <label htmlFor="req-comm" className="block text-xs font-semibold">
                 Commodity
               </label>
-              <input
+              <select
                 id="req-comm"
-                type="text"
                 value={reqCommodity}
                 onChange={(e) => setReqCommodity(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
-              />
+              >
+                <option value="onion">Onion</option>
+                <option value="soybean">Soybean</option>
+                <option value="turmeric">Turmeric</option>
+              </select>
             </div>
             <div>
               <label htmlFor="req-var" className="block text-xs font-semibold">
@@ -660,10 +1021,26 @@ export default function BuyersPage() {
               <input
                 id="req-var"
                 type="text"
+                required
                 value={reqVariety}
                 onChange={(e) => setReqVariety(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               />
+            </div>
+            <div>
+              <label htmlFor="req-grade" className="block text-xs font-semibold">
+                Required Grade
+              </label>
+              <select
+                id="req-grade"
+                value={reqGrade}
+                onChange={(e) => setReqGrade(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              >
+                <option value="Grade A">Grade A</option>
+                <option value="Grade B">Grade B</option>
+                <option value="FAQ">FAQ</option>
+              </select>
             </div>
             <div>
               <label htmlFor="req-qty" className="block text-xs font-semibold">
@@ -673,8 +1050,23 @@ export default function BuyersPage() {
                 id="req-qty"
                 type="number"
                 min="1"
+                required
                 value={reqQty}
                 onChange={(e) => setReqQty(Number(e.target.value))}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="req-price" className="block text-xs font-semibold">
+                Target Rate (₹/qtl)
+              </label>
+              <input
+                id="req-price"
+                type="number"
+                min="100"
+                required
+                value={reqPrice}
+                onChange={(e) => setReqPrice(Number(e.target.value))}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               />
             </div>
@@ -685,8 +1077,48 @@ export default function BuyersPage() {
               <input
                 id="req-area"
                 type="text"
+                required
                 value={reqArea}
                 onChange={(e) => setReqArea(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="req-start" className="block text-xs font-semibold">
+                Delivery From
+              </label>
+              <input
+                id="req-start"
+                type="date"
+                required
+                value={reqWinStart}
+                onChange={(e) => setReqWinStart(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="req-end" className="block text-xs font-semibold">
+                Delivery To
+              </label>
+              <input
+                id="req-end"
+                type="date"
+                required
+                value={reqWinEnd}
+                onChange={(e) => setReqWinEnd(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label htmlFor="req-terms" className="block text-xs font-semibold">
+                Quality, Packaging &amp; Payment Terms
+              </label>
+              <input
+                id="req-terms"
+                type="text"
+                required
+                value={reqTerms}
+                onChange={(e) => setReqTerms(e.target.value)}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               />
             </div>
@@ -702,10 +1134,22 @@ export default function BuyersPage() {
 
       {/* Approved Buyer: Update Own Business Profile (reviewStatus remains admin-controlled) */}
       {actor?.role === "buyer" && actor.buyerOrgId && (
-        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
-          <h3 className="text-lg font-extrabold text-[#153F18]">
-            My Buyer Business Profile
-          </h3>
+        <section id="profile" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-lg font-extrabold text-[#153F18]">
+              <Building2 className="h-5 w-5 text-[#1B5E20]" aria-hidden="true" />
+              <span>My Buyer Business Profile</span>
+            </h3>
+            {myProfile && (
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${reviewBadgeStyle(
+                  myProfile.reviewStatus
+                )}`}
+              >
+                {t.reviewStatus[myProfile.reviewStatus]}
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-xs text-[#4B574B]">
             Update your organization details. Platform review status remains controlled by reviewers.
           </p>
@@ -715,14 +1159,16 @@ export default function BuyersPage() {
               setError(null);
               setFeedback(null);
               const formData = new FormData(e.currentTarget);
+              const lic = String(formData.get("licenseReference") || "").trim();
               const res = await fetch("/api/buyer/profile", {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   orgName: String(formData.get("orgName") || actor.displayName),
                   district: String(formData.get("district") || "Mumbai"),
-                  state: "Maharashtra",
+                  state: String(formData.get("state") || "Maharashtra"),
                   businessType: String(formData.get("businessType") || "wholesaler"),
+                  ...(lic ? { licenseReference: lic } : {}),
                 }),
               });
               const data = (await res.json()) as { error?: { message?: string } };
@@ -733,7 +1179,7 @@ export default function BuyersPage() {
               setFeedback("Buyer business profile updated.");
               await loadData();
             }}
-            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4 items-end"
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end"
           >
             <div>
               <label htmlFor="bp-org" className="block text-xs font-semibold">
@@ -743,7 +1189,7 @@ export default function BuyersPage() {
                 id="bp-org"
                 name="orgName"
                 type="text"
-                defaultValue={actor.displayName}
+                defaultValue={myProfile?.orgName ?? actor.displayName}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               />
             </div>
@@ -755,7 +1201,7 @@ export default function BuyersPage() {
                 id="bp-dist"
                 name="district"
                 type="text"
-                defaultValue={actor.district ?? "Mumbai"}
+                defaultValue={myProfile?.district ?? actor.district ?? "Mumbai"}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               />
             </div>
@@ -766,7 +1212,7 @@ export default function BuyersPage() {
               <select
                 id="bp-type"
                 name="businessType"
-                defaultValue="wholesaler"
+                defaultValue={myProfile?.businessType ?? "wholesaler"}
                 className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
               >
                 <option value="wholesaler">Wholesaler</option>
@@ -775,6 +1221,19 @@ export default function BuyersPage() {
                 <option value="exporter">Exporter</option>
                 <option value="institutional">Institutional</option>
               </select>
+            </div>
+            <div>
+              <label htmlFor="bp-lic" className="block text-xs font-semibold">
+                GST / APMC License
+              </label>
+              <input
+                id="bp-lic"
+                name="licenseReference"
+                type="text"
+                placeholder="e.g. 27AAACM1234F1Z5"
+                defaultValue={myProfile?.licenseReference ?? ""}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
             </div>
             <button
               type="submit"

@@ -7,19 +7,23 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  Building2,
   Calculator,
   ClipboardList,
   Globe,
   Headphones,
   HelpCircle,
   Home,
+  LogOut,
   Menu,
   Mic,
+  PackageSearch,
   Scale,
   Settings,
   ShieldCheck,
   Sparkles,
   Store,
+  Tag,
   TrendingUp,
   Truck,
   UserCog,
@@ -33,7 +37,7 @@ import { LANGUAGES } from "@/lib/i18n/translations";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { locale, setLocale, t, actor, firebaseConfigured, setVoiceModalOpen } =
+  const { locale, setLocale, t, actor, firebaseConfigured, refreshSession, setVoiceModalOpen } =
     useAppContext();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -66,6 +70,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/fpo#reports", label: "Reports & Analytics", icon: TrendingUp },
   ];
 
+  const buyerNavItems = [
+    { href: "/buyers#dashboard", label: "Dashboard", icon: Home },
+    { href: "/buyers#browse", label: "Browse Produce", icon: PackageSearch },
+    { href: "/buyers#requirements", label: "Purchase Requirements", icon: ClipboardList },
+    { href: "/buyers#offers", label: "My Offers", icon: Tag },
+    { href: "/orders", label: "My Orders", icon: Store },
+    { href: "/orders#weighment", label: "Deliveries & Tracking", icon: Truck },
+    { href: "/markets", label: "Market Insights", icon: BarChart3 },
+  ];
+
   const navItems =
     actor?.approvalStatus === "pending_fpo_approval"
       ? [
@@ -75,9 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : actor?.approvalStatus === "pending_buyer_review"
         ? [
             { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
-            { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-            { href: "/netback", label: t.nav.netback, icon: Calculator },
-            { href: "/account", label: t.nav.account, icon: UserCog },
+            ...buyerNavItems.map((item) => ({ ...item, pendingLocked: true })),
           ]
         : actor?.role === "admin"
           ? [
@@ -91,13 +103,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : actor?.role === "fpo_manager"
             ? fpoNavItems
             : actor?.role === "buyer"
-          ? [
-              { href: "/buyers", label: t.nav.buyers, icon: Store },
-              { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-              { href: "/orders", label: t.nav.orders, icon: ClipboardList },
-              { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
-              { href: "/account", label: t.nav.account, icon: UserCog },
-            ]
+              ? buyerNavItems
           : [
               { href: "/", label: t.nav.dashboard, icon: Home },
               { href: "/markets", label: t.nav.markets, icon: BarChart3 },
@@ -178,8 +184,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-          {actor?.role === "fpo_manager" && (
+          {(actor?.role === "fpo_manager" || actor?.role === "buyer") && (
             <div className="mt-4 border-t border-[#ECE7DA] pt-3 space-y-1">
+              {actor?.role === "buyer" && (
+                <Link
+                  href="/buyers#profile"
+                  onClick={() => {
+                    setActiveHash("#profile");
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+                    pathname.startsWith("/buyers") && activeHash === "#profile"
+                      ? "bg-[#1B5E20] text-white shadow-sm"
+                      : "text-[#2A382A] hover:bg-[#EBF3EB] hover:text-[#153F18]"
+                  }`}
+                >
+                  <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Business Profile</span>
+                </Link>
+              )}
               <Link
                 href="/account"
                 onClick={() => setMobileMenuOpen(false)}
@@ -204,6 +227,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Help &amp; Support</span>
               </Link>
+              {actor?.role === "buyer" && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await fetch("/api/auth/session", { method: "DELETE" });
+                    await refreshSession();
+                    window.location.assign("/login");
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold text-red-800 transition-colors hover:bg-red-50"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Logout</span>
+                </button>
+              )}
             </div>
           )}
         </nav>
