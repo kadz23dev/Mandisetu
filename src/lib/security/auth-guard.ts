@@ -229,14 +229,20 @@ export async function resolveActor(
     };
 
     const role = userData.role ?? "farmer";
+    const approvalStatus = userData.approvalStatus ?? "active";
+    const resolvedBuyerOrgId =
+      userData.buyerOrgId ||
+      (role === "buyer" && approvalStatus === "active"
+        ? `buyer-${uid.slice(0, 12)}`
+        : undefined);
     return {
       uid,
       displayName: userData.displayName || displayName,
       role,
       requestedRole: userData.requestedRole ?? role,
-      approvalStatus: userData.approvalStatus ?? "active",
+      approvalStatus,
       fpoId: userData.fpoId || undefined,
-      buyerOrgId: userData.buyerOrgId || undefined,
+      buyerOrgId: resolvedBuyerOrgId,
       district: userData.district,
       preferredLocale: userData.preferredLocale,
       primaryCommodity: userData.primaryCommodity,

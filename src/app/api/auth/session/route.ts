@@ -253,7 +253,11 @@ export async function POST(request: Request) {
           decoded.email ||
           "MandiSetu User";
         finalFpoId = profile?.fpoId || undefined;
-        finalBuyerOrgId = profile?.buyerOrgId || undefined;
+        finalBuyerOrgId =
+          profile?.buyerOrgId ||
+          (finalRole === "buyer" && finalApprovalStatus === "active"
+            ? `buyer-${decoded.uid.slice(0, 12)}`
+            : undefined);
         finalFpoApp = profile?.fpoApplication;
         finalBuyerApp = profile?.buyerApplication;
 
