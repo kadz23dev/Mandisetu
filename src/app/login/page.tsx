@@ -20,10 +20,8 @@ import {
   CheckCircle2,
   Globe,
   KeyRound,
-  LogIn,
   ShieldCheck,
   Store,
-  UserPlus,
   Users,
   Wheat,
 } from "lucide-react";
@@ -35,55 +33,32 @@ import {
 } from "@/lib/firebase/client";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 import { LANGUAGES } from "@/lib/i18n/translations";
+import "./login.css";
 
 type SelectableRole = Exclude<UserRole, "admin">;
 
-const ROLE_CARDS: Array<{
+const ROLE_OPTIONS: Array<{
   role: SelectableRole;
-  title: string;
-  subtitle: string;
+  label: string;
   goal: string;
-  highlights: string[];
-  landingRoute: string;
   icon: typeof Wheat;
 }> = [
   {
     role: "farmer",
-    title: "1. Farmer — Produce Seller",
-    subtitle: "Individual farmer selling crops",
-    goal: "Get the highest realistic net payout after costs.",
-    highlights: [
-      "Compare mandi prices minus transport & handling",
-      "Join FPO collective lots & track payouts",
-      "Ask Gemini AI advisor in 11 languages",
-    ],
-    landingRoute: "/",
+    label: "Farmer",
+    goal: "Compare net payouts & join FPO lots",
     icon: Wheat,
   },
   {
     role: "fpo_manager",
-    title: "2. FPO Manager — Coordinator",
-    subtitle: "Farmer Producer Organization lead",
-    goal: "Combine compatible produce & negotiate bulk sales.",
-    highlights: [
-      "Review farmer pledges & verify grade compatibility",
-      "Track pooled quantity vs target shortfall",
-      "Accept buyer offers, weighment & farmer payouts",
-    ],
-    landingRoute: "/fpo",
+    label: "FPO Manager",
+    goal: "Pool produce, accept offers & reconcile payouts",
     icon: Users,
   },
   {
     role: "buyer",
-    title: "3. Buyer — Produce Purchaser",
-    subtitle: "Wholesaler, retailer or processor",
-    goal: "Source graded produce at transparent terms.",
-    highlights: [
-      "Submit profile for platform review",
-      "Post commodity requirements & bid on FPO lots",
-      "Track accepted orders & delivery progress",
-    ],
-    landingRoute: "/buyers",
+    label: "Buyer",
+    goal: "Post requirements & bid on collective lots",
     icon: Store,
   },
 ];
@@ -105,8 +80,8 @@ export default function LoginPage() {
     switchDemoRole,
   } = useAppContext();
 
+  const [view, setView] = useState<"signin" | "signup">("signin");
   const [selectedRole, setSelectedRole] = useState<SelectableRole>("farmer");
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -117,6 +92,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isSignUp = view === "signup";
 
   useEffect(() => {
     const fb = getFirebaseClient();
@@ -180,7 +157,10 @@ export default function LoginPage() {
     router.push(getRoleLandingRoute(chosenRole));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleAuthSubmit = async (
+    e: React.FormEvent,
+    submitMode: "signin" | "signup"
+  ) => {
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
@@ -194,7 +174,7 @@ export default function LoginPage() {
 
     setBusy(true);
     try {
-      if (mode === "signup") {
+      if (submitMode === "signup") {
         const cred = await createUserWithEmailAndPassword(
           fb.auth,
           email.trim(),
@@ -280,15 +260,45 @@ export default function LoginPage() {
     }
   };
 
-  const activeCard =
-    ROLE_CARDS.find((r) => r.role === selectedRole) ?? ROLE_CARDS[0]!;
+  const renderRolePills = (prefix: string) => (
+    <div className="space-y-1.5">
+      <span className="block text-xs font-bold text-[#2A382A]">
+        Select Role
+      </span>
+      <div className="grid grid-cols-3 gap-1.5">
+        {ROLE_OPTIONS.map((opt) => {
+          const Icon = opt.icon;
+          const active = selectedRole === opt.role;
+          return (
+            <button
+              key={`${prefix}-${opt.role}`}
+              type="button"
+              onClick={() => setSelectedRole(opt.role)}
+              aria-pressed={active}
+              className={`flex min-h-[42px] flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 text-[11px] font-bold transition-colors ${
+                active
+                  ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                  : "border-[#D8D3C4] bg-[#FAF8F3] text-[#182218] hover:bg-[#EBF3EB]"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.roles[opt.role]}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const activeRoleMeta =
+    ROLE_OPTIONS.find((r) => r.role === selectedRole) ?? ROLE_OPTIONS[0]!;
 
   return (
-    <div className="min-h-screen bg-[#F7F4EC] text-[#182218]">
-      {/* Clean Standalone Top Bar */}
-      <header className="border-b border-[#E4DFD0] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#F7F4EC] text-[#182218] flex flex-col justify-between">
+      {/* Compact Header */}
+      <header className="w-full px-4 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B5E20] text-white shadow-sm">
               <Wheat className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -302,7 +312,7 @@ export default function LoginPage() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <div className="relative flex items-center">
               <Globe
                 className="pointer-events-none absolute left-3 h-4 w-4 text-[#1B5E20]"
@@ -315,7 +325,7 @@ export default function LoginPage() {
                 id="login-locale-select"
                 value={locale}
                 onChange={(e) => setLocale(e.target.value as LocaleCode)}
-                className="min-h-[44px] rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] pl-9 pr-3 text-sm font-semibold"
+                className="min-h-[42px] rounded-xl border border-[#D8D3C4] bg-white pl-9 pr-3 text-xs font-semibold"
               >
                 {LANGUAGES.map((lang) => (
                   <option key={lang.code} value={lang.code}>
@@ -326,7 +336,7 @@ export default function LoginPage() {
             </div>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[#D8D3C4] bg-white px-3.5 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
+              className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-[#D8D3C4] bg-white px-3 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
             >
               <span>Dashboard</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -335,323 +345,402 @@ export default function LoginPage() {
         </div>
       </header>
 
+      {/* Main Double-Panel Sliding Auth Card */}
       <main
         id="main-content"
-        className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-6"
+        className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-4"
       >
-        <div className="text-center max-w-2xl mx-auto">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#153F18]">
-            Choose Your MandiSetu Role &amp; Sign In
-          </h1>
-          <p className="mt-2 text-sm text-[#4B574B]">
-            Each role lands on a tailored workspace: Farmers compare net payout,
-            FPO Managers assemble bulk lots, and Buyers bid with transparent
-            terms.
-          </p>
+        <h1 className="sr-only">MandiSetu Sign In and Create Account</h1>
+
+        {statusMsg && (
+          <div
+            role="status"
+            className="mb-4 flex w-full items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-950"
+          >
+            <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{statusMsg}</span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mb-4 flex w-full items-center gap-2 rounded-2xl border border-red-300 bg-red-50 p-3.5 text-sm text-red-900"
+          >
+            <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* Mobile Mode Tabs */}
+        <div className="mb-3 flex w-full gap-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => setView("signin")}
+            className={`min-h-[44px] flex-1 rounded-xl text-sm font-bold ${
+              !isSignUp
+                ? "bg-[#1B5E20] text-white"
+                : "border border-[#D8D3C4] bg-white text-[#182218]"
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("signup")}
+            className={`min-h-[44px] flex-1 rounded-xl text-sm font-bold ${
+              isSignUp
+                ? "bg-[#1B5E20] text-white"
+                : "border border-[#D8D3C4] bg-white text-[#182218]"
+            }`}
+          >
+            Create Account
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-          {/* Left: 3 Separate Role Cards */}
+        <div
+          className={`auth-stage ${
+            isSignUp ? "is-signup" : ""
+          } w-full rounded-3xl border border-[#E4DFD0] bg-white shadow-xl md:min-h-[560px]`}
+        >
+          {/* Desktop Sign In Form (Left Half) */}
           <section
-            aria-label="Select your role"
-            className="space-y-3 lg:col-span-6"
+            aria-hidden={isSignUp}
+            inert={isSignUp}
+            className={`auth-panel p-6 sm:p-8 md:absolute md:top-0 md:left-0 md:h-full md:w-1/2 md:flex md:flex-col md:justify-center ${
+              isSignUp
+                ? "hidden md:flex md:translate-x-full md:opacity-0 md:pointer-events-none"
+                : "block md:translate-x-0 md:opacity-100 md:z-20"
+            }`}
           >
-            {ROLE_CARDS.map((card) => {
-              const Icon = card.icon;
-              const isSelected = selectedRole === card.role;
-              return (
-                <button
-                  key={card.role}
-                  type="button"
-                  onClick={() => setSelectedRole(card.role)}
-                  aria-pressed={isSelected}
-                  className={`w-full text-left rounded-3xl border p-5 transition-all ${
-                    isSelected
-                      ? "border-[#1B5E20] bg-white ring-2 ring-[#1B5E20]/20 shadow-md"
-                      : "border-[#E4DFD0] bg-white/80 hover:bg-white"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-                          isSelected
-                            ? "bg-[#1B5E20] text-white"
-                            : "bg-[#EBF3EB] text-[#1B5E20]"
-                        }`}
-                      >
-                        <Icon className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <div>
-                        <h2 className="text-base font-extrabold text-[#153F18]">
-                          {card.title}
-                        </h2>
-                        <p className="text-xs text-[#4B574B]">{card.subtitle}</p>
-                      </div>
-                    </div>
-                    {isSelected && (
-                      <span className="rounded-full bg-[#EBF3EB] px-2.5 py-0.5 text-[11px] font-bold text-[#1B5E20]">
-                        Selected
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-3 text-xs font-semibold text-[#182218]">
-                    Goal: {card.goal}
-                  </p>
-                  <ul className="mt-2 space-y-1 text-xs text-[#4B574B]">
-                    {card.highlights.map((h) => (
-                      <li key={h}>• {h}</li>
-                    ))}
-                  </ul>
-                </button>
-              );
-            })}
-
-            {/* Collaboration Flow Strip */}
-            <div className="rounded-2xl border border-[#DCE5DC] bg-[#F3F8F3] p-4 text-xs text-[#153F18]">
-              <p className="font-bold">How All Three Roles Work Together</p>
-              <p className="mt-1 text-[#4B574B]">
-                1 · Farmer pledges 20 qtl onions → 2 · FPO Manager builds 100 qtl
-                bulk lot → 3 · Buyer bids &amp; FPO records weighment + farmer-wise
-                payout.
-              </p>
-            </div>
-          </section>
-
-          {/* Right: Login / Registration Form */}
-          <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm lg:col-span-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#EBF3EB] px-4 py-3 text-xs font-bold text-[#153F18]">
-              <span>Entering as: {activeCard.title}</span>
-              <span className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
-                {clientReady ? "Firebase Auth Active" : "Preview Mode"}
-              </span>
-            </div>
-
-            {statusMsg && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-950"
-              >
-                <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{statusMsg}</span>
+            <div className="space-y-4">
+              <div className="text-center">
+                <h2 className="text-2xl font-extrabold text-[#153F18]">
+                  Login
+                </h2>
+                <p className="mt-0.5 text-xs text-[#4B574B]">
+                  {activeRoleMeta.label}: {activeRoleMeta.goal}
+                </p>
               </div>
-            )}
 
-            {errorMsg && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-2xl border border-red-300 bg-red-50 p-3.5 text-sm text-red-900"
-              >
-                <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <div className="flex gap-2 border-b border-[#ECE7DA] pb-4">
-              <button
-                type="button"
-                onClick={() => setMode("signin")}
-                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
-                  mode === "signin"
-                    ? "bg-[#1B5E20] text-white"
-                    : "bg-[#FAF8F3] text-[#182218] border border-[#D8D3C4]"
-                }`}
-              >
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                <span>Sign In</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("signup")}
-                className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors ${
-                  mode === "signup"
-                    ? "bg-[#1B5E20] text-white"
-                    : "bg-[#FAF8F3] text-[#182218] border border-[#D8D3C4]"
-                }`}
-              >
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>Create Account</span>
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === "signup" && (
+              {clientReady && (
                 <>
-                  <div>
-                    <label
-                      htmlFor="login-name"
-                      className="block text-sm font-semibold"
-                    >
-                      Full Name / Organization Name
-                    </label>
-                    <div className="mt-1 flex gap-2">
-                      <input
-                        id="login-name"
-                        type="text"
-                        required
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder={
-                          selectedRole === "buyer"
-                            ? "e.g. FreshChain Agri Traders"
-                            : selectedRole === "fpo_manager"
-                              ? "e.g. Sahyadri FPO"
-                              : "e.g. Ramesh Patil"
-                        }
-                        className="min-h-[44px] flex-1 rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
-                      />
-                      <VoiceMicButton
-                        ariaLabel="Speak your name"
-                        onTranscript={(txt) => setDisplayName(txt)}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="login-district"
-                      className="block text-sm font-semibold"
-                    >
-                      District / Market Belt
-                    </label>
-                    <div className="mt-1 flex gap-2">
-                      <input
-                        id="login-district"
-                        type="text"
-                        value={district}
-                        onChange={(e) => setDistrict(e.target.value)}
-                        className="min-h-[44px] flex-1 rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
-                      />
-                      <VoiceMicButton
-                        ariaLabel="Speak your district"
-                        onTranscript={(txt) => setDistrict(txt)}
-                      />
-                    </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleGoogleSignIn()}
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3] disabled:opacity-50"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                    <span>Continue with Google</span>
+                  </button>
+                  <div className="flex items-center gap-2 text-[11px] text-[#4B574B]">
+                    <span className="h-px flex-1 bg-[#ECE7DA]" />
+                    <span>or use your email address</span>
+                    <span className="h-px flex-1 bg-[#ECE7DA]" />
                   </div>
                 </>
               )}
 
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="block text-sm font-semibold"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="login-password"
-                  className="block text-sm font-semibold"
-                >
-                  Password
-                </label>
-                <input
-                  id="login-password"
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete={
-                    mode === "signup" ? "new-password" : "current-password"
-                  }
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy || !clientReady}
-                className="min-h-[48px] w-full rounded-xl bg-[#1B5E20] px-5 text-sm font-bold text-white hover:bg-[#144718] disabled:opacity-50"
+              <form
+                onSubmit={(e) => void handleAuthSubmit(e, "signin")}
+                className="space-y-3"
               >
-                {busy
-                  ? t.forms.loading
-                  : mode === "signup"
-                    ? `Create ${t.roles[selectedRole]} Account`
-                    : `Sign In & Open ${t.roles[selectedRole]} Dashboard`}
-              </button>
-            </form>
+                {renderRolePills("si")}
 
-            {clientReady && (
-              <div className="space-y-2.5 border-t border-[#ECE7DA] pt-4">
+                <div>
+                  <label htmlFor="si-email" className="block text-xs font-semibold">
+                    Email
+                  </label>
+                  <input
+                    id="si-email"
+                    type="email"
+                    required
+                    tabIndex={isSignUp ? -1 : 0}
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="si-pass" className="block text-xs font-semibold">
+                    Password
+                  </label>
+                  <input
+                    id="si-pass"
+                    type="password"
+                    required
+                    minLength={6}
+                    tabIndex={isSignUp ? -1 : 0}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-xs">
+                  {clientReady ? (
+                    <button
+                      type="button"
+                      tabIndex={isSignUp ? -1 : 0}
+                      onClick={() => void handlePasswordReset()}
+                      className="inline-flex items-center gap-1 font-semibold text-[#1B5E20] hover:underline"
+                    >
+                      <KeyRound className="h-3 w-3" aria-hidden="true" />
+                      <span>Forgot password?</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button
+                    type="button"
+                    tabIndex={isSignUp ? -1 : 0}
+                    onClick={() => setView("signup")}
+                    className="font-bold text-[#1B5E20] hover:underline md:hidden"
+                  >
+                    Create Account →
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  tabIndex={isSignUp ? -1 : 0}
+                  className="min-h-[46px] w-full rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
+                >
+                  {busy ? t.forms.loading : "Sign In"}
+                </button>
+              </form>
+
+              {!firebaseConfigured && (
+                <div className="border-t border-[#ECE7DA] pt-3">
+                  <p className="text-[11px] font-bold text-[#4B574B] text-center mb-2">
+                    Instant Role Preview
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {ROLE_OPTIONS.map((r) => (
+                      <button
+                        key={`prev-si-${r.role}`}
+                        type="button"
+                        tabIndex={isSignUp ? -1 : 0}
+                        onClick={() => void handleQuickPreviewEnter(r.role)}
+                        className="min-h-[38px] rounded-lg border border-[#D8D3C4] bg-[#FAF8F3] px-2 text-[11px] font-bold text-[#153F18] hover:bg-[#EBF3EB]"
+                      >
+                        {t.roles[r.role]} →
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Desktop Sign Up Form (Right Half) */}
+          <section
+            aria-hidden={!isSignUp}
+            inert={!isSignUp}
+            className={`auth-panel p-6 sm:p-8 md:absolute md:top-0 md:left-0 md:h-full md:w-1/2 md:flex md:flex-col md:justify-center ${
+              isSignUp
+                ? "block md:translate-x-full md:opacity-100 md:z-20"
+                : "hidden md:flex md:translate-x-0 md:opacity-0 md:pointer-events-none"
+            }`}
+          >
+            <div className="space-y-3.5">
+              <div className="text-center">
+                <h2 className="text-2xl font-extrabold text-[#153F18]">
+                  Sign Up
+                </h2>
+                <p className="mt-0.5 text-xs text-[#4B574B]">
+                  {activeRoleMeta.label}: {activeRoleMeta.goal}
+                </p>
+              </div>
+
+              {clientReady && (
                 <button
                   type="button"
                   disabled={busy}
+                  tabIndex={!isSignUp ? -1 : 0}
                   onClick={() => void handleGoogleSignIn()}
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-sm font-bold text-[#182218] hover:bg-[#FAF8F3] disabled:opacity-50"
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
                 >
-                  <span>Continue with Google</span>
+                  <ShieldCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Sign Up with Google</span>
                 </button>
+              )}
 
-                {mode === "signin" && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handlePasswordReset()}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold text-[#1B5E20] hover:underline"
-                  >
-                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Forgot password? Send reset email</span>
-                  </button>
-                )}
+              <form
+                onSubmit={(e) => void handleAuthSubmit(e, "signup")}
+                className="space-y-2.5"
+              >
+                {renderRolePills("su")}
 
-                {fbUser && (
-                  <p className="text-xs text-[#4B574B]">
-                    Currently signed in as <strong>{fbUser.email}</strong>.{" "}
-                    <Link
-                      href="/account"
-                      className="font-bold text-[#1B5E20] underline"
-                    >
-                      Manage Account →
-                    </Link>
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Clean Quick Preview Access (when live server session isn't active) */}
-            {!firebaseConfigured && (
-              <div className="rounded-2xl border border-[#E4DFD0] bg-[#FAF8F3] p-4 space-y-2.5">
-                <p className="text-xs font-bold text-[#153F18]">
-                  Instant Role Preview (Synthetic Demo Workspace)
-                </p>
-                <p className="text-xs text-[#4B574B]">
-                  Explore each role&apos;s dedicated dashboard directly without
-                  creating an account:
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {(["farmer", "fpo_manager", "buyer"] as SelectableRole[]).map(
-                    (r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleQuickPreviewEnter(r)}
-                        className="min-h-[44px] rounded-xl border border-[#1B5E20]/30 bg-white px-3 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
-                      >
-                        Enter as {t.roles[r]} →
-                      </button>
-                    )
-                  )}
+                <div>
+                  <label htmlFor="su-name" className="block text-xs font-semibold">
+                    Full Name / Organization
+                  </label>
+                  <div className="mt-1 flex gap-1.5">
+                    <input
+                      id="su-name"
+                      type="text"
+                      required
+                      tabIndex={!isSignUp ? -1 : 0}
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Ramesh Patil / Sahyadri FPO"
+                      className="min-h-[42px] flex-1 rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    />
+                    <VoiceMicButton
+                      ariaLabel="Speak your name"
+                      onTranscript={(txt) => setDisplayName(txt)}
+                    />
+                  </div>
                 </div>
-              </div>
-            )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="su-district"
+                      className="block text-xs font-semibold"
+                    >
+                      District
+                    </label>
+                    <input
+                      id="su-district"
+                      type="text"
+                      tabIndex={!isSignUp ? -1 : 0}
+                      value={district}
+                      onChange={(e) => setDistrict(e.target.value)}
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="su-email"
+                      className="block text-xs font-semibold"
+                    >
+                      Email address
+                    </label>
+                    <input
+                      id="su-email"
+                      type="email"
+                      required
+                      tabIndex={!isSignUp ? -1 : 0}
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="su-pass" className="block text-xs font-semibold">
+                    Password
+                  </label>
+                  <input
+                    id="su-pass"
+                    type="password"
+                    required
+                    minLength={6}
+                    tabIndex={!isSignUp ? -1 : 0}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  tabIndex={!isSignUp ? -1 : 0}
+                  className="min-h-[46px] w-full rounded-full bg-[#1B5E20] px-6 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm hover:bg-[#144718] disabled:opacity-50"
+                >
+                  {busy ? t.forms.loading : "Create Account"}
+                </button>
+              </form>
+
+              {fbUser && (
+                <p className="text-center text-xs text-[#4B574B]">
+                  Signed in as <strong>{fbUser.email}</strong>.{" "}
+                  <Link href="/account" className="font-bold text-[#1B5E20] underline">
+                    Account →
+                  </Link>
+                </p>
+              )}
+            </div>
           </section>
+
+          {/* Desktop Sliding Overlay Panel (Smooth left <-> right sweep!) */}
+          <div
+            className={`auth-overlay-container hidden md:block md:absolute md:top-0 md:left-1/2 md:h-full md:w-1/2 md:overflow-hidden md:z-30 ${
+              isSignUp ? "-translate-x-full" : "translate-x-0"
+            }`}
+          >
+            <div
+              className={`auth-overlay-track relative h-full w-[200%] text-white flex ${
+                isSignUp ? "translate-x-0" : "-translate-x-1/2"
+              }`}
+            >
+              <div className="auth-hero-bg absolute inset-0" aria-hidden="true" />
+
+              {/* Overlay Left Half — visible during Sign Up */}
+              <div
+                aria-hidden={!isSignUp}
+                inert={!isSignUp}
+                className="relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
+              >
+                <h2 className="text-3xl font-extrabold">Welcome back</h2>
+                <p className="mt-3 text-sm leading-relaxed text-emerald-100">
+                  Log in to compare net mandi payouts, pool FPO collective lots,
+                  and track buyer settlements.
+                </p>
+                <button
+                  type="button"
+                  tabIndex={!isSignUp ? -1 : 0}
+                  onClick={() => setView("signin")}
+                  className="mt-7 min-h-[44px] rounded-full border-2 border-white px-8 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
+                >
+                  Login
+                </button>
+              </div>
+
+              {/* Overlay Right Half — visible during Sign In */}
+              <div
+                aria-hidden={isSignUp}
+                inert={isSignUp}
+                className="relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
+              >
+                <h2 className="text-3xl font-extrabold">Hello there</h2>
+                <p className="mt-3 text-sm leading-relaxed text-emerald-100">
+                  Join MandiSetu as a Farmer, FPO Manager, or Buyer and start
+                  transparent market selling today.
+                </p>
+                <button
+                  type="button"
+                  tabIndex={isSignUp ? -1 : 0}
+                  onClick={() => setView("signup")}
+                  className="mt-7 min-h-[44px] rounded-full border-2 border-white px-8 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
+                >
+                  Create Account
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* Concise 3-Role Footer Summary */}
+        <p className="mt-4 text-center text-xs text-[#4B574B]">
+          1 · Farmer (net payout) → 2 · FPO Manager (collective bulk lots) → 3 ·
+          Buyer (transparent offers &amp; settlement)
+        </p>
       </main>
     </div>
   );
