@@ -1026,6 +1026,43 @@ export default function BuyersPage() {
           </form>
         </section>
       )}
+
+      {(feedback || error) && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-md space-y-2">
+          {feedback && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-[#1B5E20]/30 bg-[#EBF3EB] px-4 py-3 text-sm font-medium text-[#153F18] shadow-lg"
+            >
+              <span>{feedback}</span>
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                aria-label="Dismiss notification"
+                className="text-xs font-bold text-[#153F18] hover:underline"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900 shadow-lg"
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Dismiss error"
+                className="text-xs font-bold text-red-900 hover:underline"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
     </RolePageGuard>
   );
