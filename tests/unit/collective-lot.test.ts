@@ -131,4 +131,38 @@ describe("Collective Lot Optimizer", () => {
       expect(doubleCheck.code).toBe("DOUBLE_ALLOCATION");
     }
   });
+
+  it("isolates allocations strictly by lotId when evaluating readiness", () => {
+    const allocationsForMultipleLots = [
+      {
+        id: "a-lot1",
+        lotId: "lot-1",
+        pledgeId: "p-1",
+        farmerUserId: "farmer-1",
+        farmerAlias: "Ramesh P.",
+        allocatedQuantity: 25,
+        unit: "quintal" as const,
+        status: "active" as const,
+        allocatedAt: "2026-12-08T10:00:00Z",
+        allocatedBy: "fpo-mgr-1",
+      },
+      {
+        id: "a-lot2",
+        lotId: "lot-other",
+        pledgeId: "p-2",
+        farmerUserId: "farmer-2",
+        farmerAlias: "Suresh K.",
+        allocatedQuantity: 60,
+        unit: "quintal" as const,
+        status: "active" as const,
+        allocatedAt: "2026-12-08T10:05:00Z",
+        allocatedBy: "fpo-mgr-1",
+      },
+    ];
+
+    const readiness = evaluateLotReadiness(baseLot, [makePledge({ id: "p-open", availableQuantity: 20 })], allocationsForMultipleLots);
+    expect(readiness.pooledQuantityQuintal).toBe(25);
+    expect(readiness.shortfallQuintal).toBe(75);
+    expect(readiness.compatiblePledges).toHaveLength(1);
+  });
 });

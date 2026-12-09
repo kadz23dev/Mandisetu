@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, ClipboardList, Scale, Wallet } from "lucide-react";
 import { formatINR } from "@/domain/money";
 import { ORDER_TRANSITIONS } from "@/domain/orders";
@@ -98,6 +98,36 @@ export default function OrdersPage() {
     await loadOrders();
   };
 
+  const eventsByOrder = useMemo(() => {
+    const map = new Map<string, OrderEvent[]>();
+    for (const e of events) {
+      const arr = map.get(e.salesOrderId);
+      if (arr) arr.push(e);
+      else map.set(e.salesOrderId, [e]);
+    }
+    return map;
+  }, [events]);
+
+  const weighmentsByOrder = useMemo(() => {
+    const map = new Map<string, WeighmentRecord[]>();
+    for (const w of weighments) {
+      const arr = map.get(w.salesOrderId);
+      if (arr) arr.push(w);
+      else map.set(w.salesOrderId, [w]);
+    }
+    return map;
+  }, [weighments]);
+
+  const settlementsByOrder = useMemo(() => {
+    const map = new Map<string, SettlementEntry[]>();
+    for (const s of settlements) {
+      const arr = map.get(s.salesOrderId);
+      if (arr) arr.push(s);
+      else map.set(s.salesOrderId, [s]);
+    }
+    return map;
+  }, [settlements]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -145,13 +175,13 @@ export default function OrdersPage() {
       <SignInPromptCard featureName="Orders, Weighments & Settlements" />
 
       {orders.map((ord) => {
-        const ordEvents = events.filter((e) => e.salesOrderId === ord.id);
-        const ordWeighments = weighments.filter((w) => w.salesOrderId === ord.id);
-        const ordSettlements = settlements.filter((s) => s.salesOrderId === ord.id);
+        const ordEvents = eventsByOrder.get(ord.id) ?? [];
+        const ordWeighments = weighmentsByOrder.get(ord.id) ?? [];
+        const ordSettlements = settlementsByOrder.get(ord.id) ?? [];
         const nextAllowed = ORDER_TRANSITIONS[ord.status] ?? [];
         const isFpo = actor?.role === "fpo_manager" || actor?.role === "admin";
 
-        return (
+  return (
           <section
             key={ord.id}
             className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm space-y-5"
@@ -271,7 +301,8 @@ export default function OrdersPage() {
                           (acc, d) => acc + d.amountPaise,
                           0
                         );
-                        return (
+
+  return (
                           <tr key={s.id}>
                             <td className="py-2 pr-3 font-semibold">{s.farmerAlias}</td>
                             <td className="py-2 px-3 text-right tabular-nums">

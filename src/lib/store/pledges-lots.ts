@@ -217,9 +217,25 @@ export async function listCollectiveLotsWithReadiness(
     return lot.status === "ready" || lot.status === "offered" || lot.status === "matched";
   });
 
+  // Pre-group pledges by fpoId and allocations by lotId in O(P + A) single pass
+  const pledgesByFpo = new Map<string, FarmerPledge[]>();
+  for (const p of pledges) {
+    const list = pledgesByFpo.get(p.fpoId);
+    if (list) list.push(p);
+    else pledgesByFpo.set(p.fpoId, [p]);
+  }
+
+  const allocationsByLot = new Map<string, LotPledgeAllocation[]>();
+  for (const a of allocations) {
+    const list = allocationsByLot.get(a.lotId);
+    if (list) list.push(a);
+    else allocationsByLot.set(a.lotId, [a]);
+  }
+
   return visibleLots.map((lot) => {
-    const fpoPledges = pledges.filter((p) => p.fpoId === lot.fpoId);
-    const readiness = evaluateLotReadiness(lot, fpoPledges, allocations);
+    const fpoPledges = pledgesByFpo.get(lot.fpoId) ?? [];
+    const lotAllocations = allocationsByLot.get(lot.id) ?? [];
+    const readiness = evaluateLotReadiness(lot, fpoPledges, lotAllocations);
     if (actor.role === "buyer") {
       readiness.compatiblePledges = [];
       readiness.excludedPledges = [];

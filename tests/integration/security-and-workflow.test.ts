@@ -22,6 +22,7 @@ import {
   allocatePledgeToLotAtomic,
   createBuyerInquiry,
   createFarmerPledge,
+  listCollectiveLotsWithReadiness,
   listFarmerPledges,
   recordOrderSettlement,
   resetMemoryStoreForTests,
@@ -213,5 +214,15 @@ describe("Security & Workflow Integration Tests", () => {
     // Idempotency replay
     saveIdempotencyRecord(farmer.uid, "k-replay-1", 201, { ok: true });
     expect(getIdempotencyRecord(farmer.uid, "k-replay-1")?.status).toBe(201);
+  });
+
+  it("evaluates multi-lot readiness cleanly with pre-grouped allocations", async () => {
+    const fpoMgr = getDemoActorForRole("fpo_manager");
+    const lotsWithReadiness = await listCollectiveLotsWithReadiness(fpoMgr);
+    expect(lotsWithReadiness.length).toBeGreaterThanOrEqual(1);
+    for (const item of lotsWithReadiness) {
+      expect(item.readiness.lotId).toBe(item.lot.id);
+      expect(item.readiness.pooledQuantityQuintal).toBeGreaterThanOrEqual(0);
+    }
   });
 });

@@ -3,9 +3,13 @@ import { GeminiExplainRequestSchema } from "@/domain/gemini-schema";
 import { rankSellingOptions } from "@/domain/netback";
 import { generateGroundedAdvice } from "@/lib/ai/gemini";
 import { getMarketPricesWithFreshness } from "@/lib/market-data/adapter";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
+import { apiError } from "@/lib/security/api-response";
 import { resolveActor } from "@/lib/security/auth-guard";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import {
+  parseJsonBody,
+  verifySameOriginIfPresent,
+} from "@/lib/security/route-helpers";
 import {
   listBuyersAndRequirements,
   listCollectiveLotsWithReadiness,
@@ -13,6 +17,10 @@ import {
 import { buildDefaultSellingOptionsForCommodity } from "@/lib/store/seed-data";
 
 export async function POST(request: Request) {
+  if (!verifySameOriginIfPresent(request)) {
+    return apiError(403, "FORBIDDEN", "Cross-origin AI request rejected.");
+  }
+
   const actor = await resolveActor(request, { allowDefaultDemoRead: true });
   if (!actor) {
     return apiError(401, "UNAUTHENTICATED", "Authentication required.");
@@ -29,17 +37,8 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
-
-  const parsed = GeminiExplainRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
+  const parsed = await parseJsonBody(request, GeminiExplainRequestSchema);
+  if (!parsed.ok) return parsed.response;
 
   const [feed, lotsData, buyerData] = await Promise.all([
     getMarketPricesWithFreshness({ commodityId: parsed.data.commodityId }),
