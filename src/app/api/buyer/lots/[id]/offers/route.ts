@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { toPaise } from "@/domain/money";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { apiError } from "@/lib/security/api-response";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import { submitBuyerOffer } from "@/lib/store/repository";
 
@@ -21,33 +20,18 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["buyer", "admin"])) {
-    return apiError(403, "FORBIDDEN", "Only buyers can submit offers on lots.");
-  }
-
-  const rl = checkRateLimit(`offer:${actor.uid}`, 15, 60_000);
-  if (!rl.allowed) {
-    return apiError(429, "RATE_LIMITED", "Offer rate limit exceeded.");
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["buyer", "admin"],
+    { scope: "offer", maxRequests: 15, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
   const { id: lotId } = await context.params;
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
+  const parsed = await parseJsonBody(request, SubmitOfferSchema);
+  if (!parsed.ok) return parsed.response;
 
-  const parsed = SubmitOfferSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
-
-  const result = await submitBuyerOffer(actor, lotId, {
+  const result = await submitBuyerOffer(auth.actor, lotId, {
     pricePerUnitPaise: toPaise(parsed.data.priceRupeesPerUnit),
     unit: parsed.data.unit,
     quantity: parsed.data.quantity,

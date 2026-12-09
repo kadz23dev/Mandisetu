@@ -54,6 +54,30 @@ export function DashboardClient({
 
   return (
     <div className="space-y-6">
+      {/* Guided 4-Step Farmer Journey for varied digital literacy */}
+      <nav
+        aria-label="Guided Selling Steps"
+        className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+      >
+        {[
+          { step: "1", href: "/markets", label: t.nav.markets },
+          { step: "2", href: "/netback", label: t.nav.netback },
+          { step: "3", href: "/fpo", label: t.nav.fpo },
+          { step: "4", href: "/orders", label: t.nav.orders },
+        ].map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            className="flex min-h-[44px] items-center gap-2.5 rounded-2xl border border-[#DCE5DC] bg-white px-3.5 py-2 text-xs font-bold text-[#153F18] shadow-xs hover:bg-[#EBF3EB] transition-colors"
+          >
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1B5E20] text-[11px] font-extrabold text-white">
+              {item.step}
+            </span>
+            <span className="truncate">{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+
       {/* Row 1: Hero Recommendation Card + AI Krishi Advisor Card */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Hero Card (7 cols) */}
@@ -207,6 +231,9 @@ export function DashboardClient({
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left border-collapse">
+              <caption className="sr-only">
+                {t.marketTable.title} — ranked by estimated net rate after costs
+              </caption>
               <thead>
                 <tr className="border-b border-[#ECE7DA] text-xs font-semibold text-[#5A665A]">
                   <th scope="col" className="py-3 pr-3">

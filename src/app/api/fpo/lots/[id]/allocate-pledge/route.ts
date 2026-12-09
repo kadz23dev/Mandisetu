@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
+import { apiError } from "@/lib/security/api-response";
 import {
-  getIdempotencyRecord,
+  getIdempotencyRecordAsync,
   saveIdempotencyRecord,
 } from "@/lib/security/idempotency";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { allocatePledgeToLotAtomic } from "@/lib/store/repository";
 
 const AllocateSchema = z.object({
@@ -17,23 +17,18 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["fpo_manager", "admin"])) {
-    return apiError(
-      403,
-      "FORBIDDEN",
-      "Only authorized FPO managers can allocate pledges to a collective lot."
-    );
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["fpo_manager", "admin"],
+    { scope: "allocate-pledge", maxRequests: 30, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
   const { id: lotId } = await context.params;
   const idempotencyKey = request.headers.get("Idempotency-Key");
   if (idempotencyKey) {
-    const cached = getIdempotencyRecord(
-      actor.uid,
+    const cached = await getIdempotencyRecordAsync(
+      auth.actor.uid,
       `alloc:${lotId}:${idempotencyKey}`
     );
     if (cached) {
@@ -41,20 +36,11 @@ export async function POST(
     }
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
-
-  const parsed = AllocateSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
+  const parsed = await parseJsonBody(request, AllocateSchema);
+  if (!parsed.ok) return parsed.response;
 
   const result = await allocatePledgeToLotAtomic(
-    actor,
+    auth.actor,
     lotId,
     parsed.data.pledgeId,
     parsed.data.quantity
@@ -79,12 +65,11 @@ export async function POST(
   };
   if (idempotencyKey) {
     saveIdempotencyRecord(
-      actor.uid,
+      auth.actor.uid,
       `alloc:${lotId}:${idempotencyKey}`,
       200,
       responsePayload
     );
   }
-
   return NextResponse.json(responsePayload);
 }

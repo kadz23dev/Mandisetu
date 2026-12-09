@@ -269,6 +269,15 @@ export function VoiceCommandModal() {
     setVoiceLang(langMeta.speechLang);
   }, [langMeta.speechLang]);
 
+  useEffect(() => {
+    if (!voiceModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVoiceModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [voiceModalOpen, setVoiceModalOpen]);
+
   if (!voiceModalOpen) return null;
 
   const activeText = transcript || manualText;

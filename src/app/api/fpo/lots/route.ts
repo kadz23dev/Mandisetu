@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
+import { apiError } from "@/lib/security/api-response";
+import { resolveActor } from "@/lib/security/auth-guard";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import {
   createCollectiveLot,
@@ -32,31 +33,17 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["fpo_manager", "admin"])) {
-    return apiError(
-      403,
-      "FORBIDDEN",
-      "Only authorized FPO managers can create collective lots."
-    );
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["fpo_manager", "admin"],
+    { scope: "create-lot", maxRequests: 15, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
+  const parsed = await parseJsonBody(request, CreateLotSchema);
+  if (!parsed.ok) return parsed.response;
 
-  const parsed = CreateLotSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
-
-  const lot = await createCollectiveLot(actor, {
+  const lot = await createCollectiveLot(auth.actor, {
     ...parsed.data,
     title: sanitizeUserText(parsed.data.title, 120),
     variety: sanitizeUserText(parsed.data.variety, 60),

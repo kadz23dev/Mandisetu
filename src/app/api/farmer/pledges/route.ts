@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
+import { apiError } from "@/lib/security/api-response";
+import { resolveActor } from "@/lib/security/auth-guard";
 import {
-  getIdempotencyRecord,
+  getIdempotencyRecordAsync,
   saveIdempotencyRecord,
 } from "@/lib/security/idempotency";
-import { checkRateLimit } from "@/lib/security/rate-limit";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
-import {
-  createFarmerPledge,
-  listFarmerPledges,
-} from "@/lib/store/repository";
+import { createFarmerPledge, listFarmerPledges } from "@/lib/store/repository";
 
 const CreatePledgeSchema = z.object({
   fpoId: z.string().min(1).max(80).default("fpo-sahyadri"),
@@ -37,37 +34,26 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["farmer", "fpo_manager", "admin"])) {
-    return apiError(403, "FORBIDDEN", "Only farmers or FPO managers can submit pledges.");
-  }
-
-  const rl = checkRateLimit(`pledge:${actor.uid}`, 20, 60_000);
-  if (!rl.allowed) {
-    return apiError(429, "RATE_LIMITED", "Too many pledge requests.");
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["farmer", "fpo_manager", "admin"],
+    { scope: "pledge", maxRequests: 20, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
   const idempotencyKey =
     request.headers.get("Idempotency-Key") || crypto.randomUUID();
-  const cached = getIdempotencyRecord(actor.uid, `pledge:${idempotencyKey}`);
+  const cached = await getIdempotencyRecordAsync(
+    auth.actor.uid,
+    `pledge:${idempotencyKey}`
+  );
   if (cached) {
     return NextResponse.json(cached.body, { status: cached.status });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
+  const parsed = await parseJsonBody(request, CreatePledgeSchema);
+  if (!parsed.ok) return parsed.response;
 
-  const parsed = CreatePledgeSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
   if (parsed.data.harvestFrom > parsed.data.harvestTo) {
     return apiError(
       400,
@@ -76,7 +62,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const pledge = await createFarmerPledge(actor, {
+  const pledge = await createFarmerPledge(auth.actor, {
     ...parsed.data,
     variety: sanitizeUserText(parsed.data.variety, 60),
     grade: sanitizeUserText(parsed.data.grade, 40),
@@ -85,6 +71,6 @@ export async function POST(request: Request) {
   });
 
   const payload = { pledge };
-  saveIdempotencyRecord(actor.uid, `pledge:${idempotencyKey}`, 201, payload);
+  saveIdempotencyRecord(auth.actor.uid, `pledge:${idempotencyKey}`, 201, payload);
   return NextResponse.json(payload, { status: 201 });
 }

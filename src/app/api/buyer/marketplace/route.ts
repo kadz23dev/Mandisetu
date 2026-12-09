@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { toPaise } from "@/domain/money";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
+import { apiError } from "@/lib/security/api-response";
+import { resolveActor } from "@/lib/security/auth-guard";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import {
   createBuyerRequirement,
@@ -46,31 +47,17 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["buyer", "admin"])) {
-    return apiError(
-      403,
-      "FORBIDDEN",
-      "Only registered buyers or admins can publish purchase requirements."
-    );
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["buyer", "admin"],
+    { scope: "buyer-req", maxRequests: 15, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
+  const parsed = await parseJsonBody(request, CreateRequirementSchema);
+  if (!parsed.ok) return parsed.response;
 
-  const parsed = CreateRequirementSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
-
-  const requirement = await createBuyerRequirement(actor, {
+  const requirement = await createBuyerRequirement(auth.actor, {
     commodityId: parsed.data.commodityId,
     varietySpec: sanitizeUserText(parsed.data.varietySpec, 60),
     acceptedGrades: parsed.data.acceptedGrades,
@@ -91,32 +78,18 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["admin"])) {
-    return apiError(
-      403,
-      "FORBIDDEN",
-      "Only platform administrators can update buyer review status."
-    );
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["admin"],
+    { scope: "buyer-review", maxRequests: 20, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
-
-  const parsed = ReviewStatusSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
+  const parsed = await parseJsonBody(request, ReviewStatusSchema);
+  if (!parsed.ok) return parsed.response;
 
   const result = await updateBuyerReviewStatus(
-    actor,
+    auth.actor,
     parsed.data.orgId,
     parsed.data.reviewStatus,
     sanitizeUserText(parsed.data.reviewNote, 300)

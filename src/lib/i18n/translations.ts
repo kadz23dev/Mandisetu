@@ -525,7 +525,7 @@ type NestedPartialKeys =
   | "advisorCard";
 
 function makeRegionalStrings(
-  overrides: Omit<Partial<UIStrings>, NestedPartialKeys> & {
+  overrides: Omit<Partial<UIStrings>, NestedPartialKeys | "banners" | "stats"> & {
     nav?: Partial<UIStrings["nav"]>;
     greeting?: Partial<UIStrings["greeting"]>;
     hero?: Partial<UIStrings["hero"]>;
@@ -534,6 +534,8 @@ function makeRegionalStrings(
     fpoCard?: Partial<UIStrings["fpoCard"]>;
     marketTable?: Partial<UIStrings["marketTable"]>;
     advisorCard?: Partial<UIStrings["advisorCard"]>;
+    banners?: Partial<UIStrings["banners"]>;
+    stats?: Partial<UIStrings["stats"]>;
   }
 ): UIStrings {
   const {
@@ -545,6 +547,8 @@ function makeRegionalStrings(
     fpoCard,
     marketTable,
     advisorCard,
+    banners,
+    stats,
     ...rest
   } = overrides;
   return {
@@ -558,6 +562,8 @@ function makeRegionalStrings(
     fpoCard: { ...EN_STRINGS.fpoCard, ...fpoCard },
     marketTable: { ...EN_STRINGS.marketTable, ...marketTable },
     advisorCard: { ...EN_STRINGS.advisorCard, ...advisorCard },
+    banners: { ...EN_STRINGS.banners, ...banners },
+    stats: { ...EN_STRINGS.stats, ...stats },
   };
 }
 
@@ -569,7 +575,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "બજારથી તમારા ખેતર સુધી",
     nav: { dashboard: "મુખ્ય પૃષ્ઠ", markets: "બજાર ભાવ", netback: "વેચાણ વિકલ્પો", fpo: "સામૂહિક વેચાણ (FPO)", buyers: "ખરીદદારો", orders: "મારા વ્યવહારો", advisor: "AI સલાહકાર" },
     greeting: { helloFarmer: "નમસ્કાર, ખેડૂત મિત્ર", subtitle: "આજનો બજાર ભાવ, શ્રેષ્ઠ વિકલ્પ અને શુદ્ધ નફો — એક જ જગ્યાએ." },
-    hero: { aiTag: "AI ભલામણ", headlinePrefix: "તમારી ડુંગળી માટે સૌથી વધુ અંદાજિત ચોખ્ખો નફો પુણે મંડીમાં મળી શકે છે.", viewDetails: "વિગતો જુઓ" },
+    hero: { aiTag: "AI ભલામણ", headlinePrefix: "તમારી ડુંગળી માટે સૌથી વધુ અંદાજિત ચોખ્ખો નફો પુણે મંડીમાં મળી શકે છે.", netRateLabel: "અંદાજિત ચોખ્ખો દર", totalNetLabel: "કુલ અંદાજિત ચોખ્ખી આવક", perQuintal: "/ ક્વિન્ટલ", viewDetails: "વિગતો જુઓ" },
+    marketTable: { title: "બજાર તુલના (ડુંગળી)", market: "બજાર", marketRate: "બજાર ભાવ", estCost: "અંદાજિત ખર્ચ", netRate: "ચોખ્ખો દર", bestOption: "શ્રેષ્ઠ વિકલ્પ" },
+    stats: { todaysPrice: "આજનો ભાવ", myStock: "મારો સ્ટોક", activeLots: "સક્રિય લોટ", recentTransactions: "મારા વ્યવહારો" },
     support: { needHelp: "મદદ જોઈએ છે?", speakBtn: "બોલો" },
     fpoCard: { title: "સામૂહિક વેચાણ (FPO)", joinLot: "લોટમાં જોડાઓ" },
     forms: { calculateNetback: "ચોખ્ખી આવક તપાસો", tapToSpeak: "અવાજથી લખો", listening: "સાંભળી રહ્યા છીએ..." },
@@ -578,7 +586,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "ਮੰਡੀ ਤੋਂ ਤੁਹਾਡੇ ਖੇਤ ਤੱਕ",
     nav: { dashboard: "ਮੁੱਖ ਪੰਨਾ", markets: "ਮੰਡੀ ਭਾਅ", netback: "ਵਿਕਰੀ ਵਿਕਲਪ", fpo: "ਸਮੂਹਿਕ ਵਿਕਰੀ (FPO)", buyers: "ਖਰੀਦਦਾਰ", orders: "ਮੇਰੇ ਸੌਦੇ", advisor: "AI ਸਲਾਹਕਾਰ" },
     greeting: { helloFarmer: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਕਿਸਾਨ ਵੀਰੋ", subtitle: "ਅੱਜ ਦਾ ਮੰਡੀ ਭਾਅ, ਸਹੀ ਵਿਕਲਪ ਅਤੇ ਸ਼ੁੱਧ ਕਮਾਈ — ਇੱਕੋ ਥਾਂ।" },
-    hero: { aiTag: "AI ਸਿਫਾਰਸ਼", headlinePrefix: "ਤੁਹਾਡੇ ਪਿਆਜ਼ ਲਈ ਸਭ ਤੋਂ ਵੱਧ ਅਨੁਮਾਨਿਤ ਸ਼ੁੱਧ ਕਮਾਈ ਪੁਣੇ ਮੰਡੀ ਵਿੱਚ ਮਿਲ ਸਕਦੀ ਹੈ।", viewDetails: "ਵੇਰਵਾ ਵੇਖੋ" },
+    hero: { aiTag: "AI ਸਿਫਾਰਸ਼", headlinePrefix: "ਤੁਹਾਡੇ ਪਿਆਜ਼ ਲਈ ਸਭ ਤੋਂ ਵੱਧ ਅਨੁਮਾਨਿਤ ਸ਼ੁੱਧ ਕਮਾਈ ਪੁਣੇ ਮੰਡੀ ਵਿੱਚ ਮਿਲ ਸਕਦੀ ਹੈ।", netRateLabel: "ਅਨੁਮਾਨਿਤ ਸ਼ੁੱਧ ਦਰ", totalNetLabel: "ਕੁੱਲ ਅਨੁਮਾਨਿਤ ਸ਼ੁੱਧ", perQuintal: "/ ਕੁਇੰਟਲ", viewDetails: "ਵੇਰਵਾ ਵੇਖੋ" },
+    marketTable: { title: "ਮੰਡੀ ਤੁਲਨਾ (ਪਿਆਜ਼)", market: "ਮੰਡੀ", marketRate: "ਮੰਡੀ ਭਾਅ", estCost: "ਅਨੁਮਾਨਿਤ ਖਰਚ", netRate: "ਸ਼ੁੱਧ ਦਰ", bestOption: "ਸਭ ਤੋਂ ਵਧੀਆ ਵਿਕਲਪ" },
+    stats: { todaysPrice: "ਅੱਜ ਦਾ ਭਾਅ", myStock: "ਮੇਰਾ ਸਟਾਕ", activeLots: "ਸਰਗਰਮ ਲੌਟ", recentTransactions: "ਮੇਰੇ ਸੌਦੇ" },
     support: { needHelp: "ਮਦਦ ਚਾਹੀਦੀ ਹੈ?", speakBtn: "ਬੋਲੋ" },
     fpoCard: { title: "ਸਮੂਹਿਕ ਵਿਕਰੀ (FPO)", joinLot: "ਲੌਟ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ" },
     forms: { calculateNetback: "ਸ਼ੁੱਧ ਕਮਾਈ ਦੀ ਤੁਲਨਾ ਕਰੋ", tapToSpeak: "ਬੋਲ ਕੇ ਲਿਖੋ", listening: "ਸੁਣ ਰਹੇ ਹਾਂ..." },
@@ -587,7 +597,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "சந்தையிலிருந்து உங்கள் வயலுக்கு",
     nav: { dashboard: "முகப்பு", markets: "சந்தை விலை", netback: "விற்பனை வாய்ப்புகள்", fpo: "கூட்டு விற்பனை (FPO)", buyers: "வாங்குபவர்கள்", orders: "என் பரிவர்த்தனைகள்", advisor: "AI ஆலோசகர்" },
     greeting: { helloFarmer: "வணக்கம், விவசாய நண்பரே", subtitle: "இன்றைய சந்தை விலை மற்றும் நிகர லாபம் — ஒரே இடத்தில்." },
-    hero: { aiTag: "AI பரிந்துரை", headlinePrefix: "உங்கள் வெங்காயத்திற்கு அதிகபட்ச நிகர வருமானம் புனே சந்தையில் கிடைக்கலாம்.", viewDetails: "விவரம் பார்க்க" },
+    hero: { aiTag: "AI பரிந்துரை", headlinePrefix: "உங்கள் வெங்காயத்திற்கு அதிகபட்ச நிகர வருமானம் புனே சந்தையில் கிடைக்கலாம்.", netRateLabel: "நிகர விலை (மதிப்பீடு)", totalNetLabel: "மொத்த நிகர வருமானம்", perQuintal: "/ குவிண்டால்", viewDetails: "விவரம் பார்க்க" },
+    marketTable: { title: "சந்தை ஒப்பீடு (வெங்காயம்)", market: "சந்தை", marketRate: "சந்தை விலை", estCost: "செலவு மதிப்பீடு", netRate: "நிகர விலை", bestOption: "சிறந்த வாய்ப்பு" },
+    stats: { todaysPrice: "இன்றைய விலை", myStock: "என் இருப்பு", activeLots: "செயலில் உள்ள லாட்", recentTransactions: "என் பரிவர்த்தனைகள்" },
     support: { needHelp: "உதவி தேவையா?", speakBtn: "பேசுங்கள்" },
     fpoCard: { title: "கூட்டு விற்பனை (FPO)", joinLot: "லாட்டில் சேரவும்" },
     forms: { calculateNetback: "நிகர வருமானத்தை ஒப்பிடுக", tapToSpeak: "குரல் தட்டச்சு", listening: "கேட்கிறது..." },
@@ -596,7 +608,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "మార్కెట్ నుండి మీ పొలం వరకు",
     nav: { dashboard: "హోమ్", markets: "మార్కెట్ ధరలు", netback: "అమ్మకపు అవకాశాలు", fpo: "సమిష్టి అమ్మకం (FPO)", buyers: "కొనుగోలుదారులు", orders: "నా ఆర్డర్లు", advisor: "AI సలహాదారు" },
     greeting: { helloFarmer: "నమస్కారం, రైతు మిత్రమా", subtitle: "నేటి మార్కెట్ ధర మరియు నికర ఆదాయం — ఒకే చోట." },
-    hero: { aiTag: "AI సిఫార్సు", headlinePrefix: "మీ ఉల్లిపాయలకు అత్యధిక అంచనా నికర ఆదాయం పుణె మార్కెట్లో లభించవచ్చు.", viewDetails: "వివరాలు చూడండి" },
+    hero: { aiTag: "AI సిఫార్సు", headlinePrefix: "మీ ఉల్లిపాయలకు అత్యధిక అంచనా నికర ఆదాయం పుణె మార్కెట్లో లభించవచ్చు.", netRateLabel: "అంచనా నికర ధర", totalNetLabel: "మొత్తం నికర ఆదాయం", perQuintal: "/ క్వింటాల్", viewDetails: "వివరాలు చూడండి" },
+    marketTable: { title: "మార్కెట్ పోలిక (ఉల్లి)", market: "మార్కెట్", marketRate: "మార్కెట్ ధర", estCost: "అంచనా ఖర్చు", netRate: "నికర ధర", bestOption: "ఉత్తమ ఎంపిక" },
+    stats: { todaysPrice: "నేటి ధర", myStock: "నా స్టాక్", activeLots: "యాక్టివ్ లాట్లు", recentTransactions: "నా లావాదేవీలు" },
     support: { needHelp: "సహాయం కావాలా?", speakBtn: "మాట్లాడండి" },
     fpoCard: { title: "సమిష్టి అమ్మకం (FPO)", joinLot: "లాట్‌లో చేరండి" },
     forms: { calculateNetback: "నికర ఆదాయం పోల్చండి", tapToSpeak: "వాయిస్ టైపింగ్", listening: "వింటోంది..." },
@@ -605,7 +619,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "ಮಾರುಕಟ್ಟೆಯಿಂದ ನಿಮ್ಮ ಹೊಲಕ್ಕೆ",
     nav: { dashboard: "ಮುಖಪುಟ", markets: "ಮಾರುಕಟ್ಟೆ ದರ", netback: "ಮಾರಾಟ ಆಯ್ಕೆಗಳು", fpo: "ಸಾಮೂಹಿಕ ಮಾರಾಟ (FPO)", buyers: "ಖರೀದಿದಾರರು", orders: "ನನ್ನ ವಹಿವಾಟು", advisor: "AI ಸಲಹೆಗಾರ" },
     greeting: { helloFarmer: "ನಮಸ್ಕಾರ, ರೈತ ಮಿತ್ರ", subtitle: "ಇಂದಿನ ಮಾರುಕಟ್ಟೆ ದರ ಮತ್ತು ನಿವ್ವಳ ಆದಾಯ — ಒಂದೇ ಕಡೆ." },
-    hero: { aiTag: "AI ಶಿಫಾರಸು", headlinePrefix: "ನಿಮ್ಮ ಈರುಳ್ಳಿಗೆ ಹೆಚ್ಚಿನ ಅಂದಾಜು ನಿವ್ವಳ ಆದಾಯ ಪುಣೆ ಮಂಡಿಯಲ್ಲಿ ಸಿಗಬಹುದು.", viewDetails: "ವಿವರ ನೋಡಿ" },
+    hero: { aiTag: "AI ಶಿಫಾರಸು", headlinePrefix: "ನಿಮ್ಮ ಈರುಳ್ಳಿಗೆ ಹೆಚ್ಚಿನ ಅಂದಾಜು ನಿವ್ವಳ ಆದಾಯ ಪುಣೆ ಮಂಡಿಯಲ್ಲಿ ಸಿಗಬಹುದು.", netRateLabel: "ಅಂದಾಜು ನಿವ್ವಳ ದರ", totalNetLabel: "ಒಟ್ಟು ನಿವ್ವಳ ಆದಾಯ", perQuintal: "/ ಕ್ವಿಂಟಾಲ್", viewDetails: "ವಿವರ ನೋಡಿ" },
+    marketTable: { title: "ಮಾರುಕಟ್ಟೆ ಹೋಲಿಕೆ", market: "ಮಾರುಕಟ್ಟೆ", marketRate: "ಮಾರುಕಟ್ಟೆ ದರ", estCost: "ಅಂದಾಜು ವೆಚ್ಚ", netRate: "ನಿವ್ವಳ ದರ", bestOption: "ಉತ್ತಮ ಆಯ್ಕೆ" },
+    stats: { todaysPrice: "ಇಂದಿನ ದರ", myStock: "ನನ್ನ ದಾಸ್ತಾನು", activeLots: "ಸಕ್ರಿಯ ಲಾಟ್", recentTransactions: "ನನ್ನ ವಹಿವಾಟು" },
     support: { needHelp: "ಸಹಾಯ ಬೇಕೇ?", speakBtn: "ಮಾತನಾಡಿ" },
     fpoCard: { title: "ಸಾಮೂಹಿಕ ಮಾರಾಟ (FPO)", joinLot: "ಲಾಟ್ ಸೇರಿ" },
     forms: { calculateNetback: "ನಿವ್ವಳ ಆದಾಯ ಹೋಲಿಸಿ", tapToSpeak: "ಧ್ವನಿ ಟೈಪಿಂಗ್", listening: "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ..." },
@@ -614,7 +630,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "বাজার থেকে আপনার খামারে",
     nav: { dashboard: "হোম", markets: "বাজার দর", netback: "বিক্রয়ের বিকল্প", fpo: "যৌথ বিক্রয় (FPO)", buyers: "ক্রেতা বাজার", orders: "আমার লেনদেন", advisor: "AI পরামর্শদাতা" },
     greeting: { helloFarmer: "নমস্কার, কৃষক বন্ধু", subtitle: "আজকের বাজার দর ও নিট মুনাফা — সব এক জায়গায়।" },
-    hero: { aiTag: "AI সুপারিশ", headlinePrefix: "আপনার পেঁয়াজের জন্য সর্বোচ্চ আনুমানিক নিট আয় পুনে বাজারে হতে পারে।", viewDetails: "বিস্তারিত দেখুন" },
+    hero: { aiTag: "AI সুপারিশ", headlinePrefix: "আপনার পেঁয়াজের জন্য সর্বোচ্চ আনুমানিক নিট আয় পুনে বাজারে হতে পারে।", netRateLabel: "আনুমানিক নিট দর", totalNetLabel: "মোট আনুমানিক নিট", perQuintal: "/ কুইন্টাল", viewDetails: "বিস্তারিত দেখুন" },
+    marketTable: { title: "বাজার তুলনা (পেঁয়াজ)", market: "বাজার", marketRate: "বাজার দর", estCost: "আনুমানিক খরচ", netRate: "নিট দর", bestOption: "সেরা বিকল্প" },
+    stats: { todaysPrice: "আজকের দর", myStock: "আমার মজুদ", activeLots: "সক্রিয় লট", recentTransactions: "আমার লেনদেন" },
     support: { needHelp: "সাহায্য চাই?", speakBtn: "বলুন" },
     fpoCard: { title: "যৌথ বিক্রয় (FPO)", joinLot: "লটে যোগ দিন" },
     forms: { calculateNetback: "নিট আয় তুলনা করুন", tapToSpeak: "ভয়েস টাইপিং", listening: "শুনছি..." },
@@ -623,7 +641,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "ବଜାରରୁ ଆପଣଙ୍କ କ୍ଷେତକୁ",
     nav: { dashboard: "ମୁଖ୍ୟ ପୃଷ୍ଠା", markets: "ବଜାର ଦର", netback: "ବିକ୍ରୟ ବିକଳ୍ପ", fpo: "ମିଳିତ ବିକ୍ରୟ (FPO)", buyers: "କ୍ରେତା ବଜାର", orders: "ମୋର କାରବାର", advisor: "AI ପରାମର୍ଶଦାତା" },
     greeting: { helloFarmer: "ନମସ୍କାର, ଚାଷୀ ବନ୍ଧୁ", subtitle: "ଆଜିର ବଜାର ଦର ଏବଂ ନିଟ୍ ଆୟ — ଗୋଟିଏ ସ୍ଥାନରେ।" },
-    hero: { aiTag: "AI ସୁପାରିଶ", headlinePrefix: "ଆପଣଙ୍କ ପିଆଜ ପାଇଁ ସର୍ବାଧିକ ଆନୁମାନିକ ନିଟ୍ ଆୟ ପୁଣେ ବଜାରରେ ମିଳିପାରେ।", viewDetails: "ବିବରଣୀ ଦେଖନ୍ତୁ" },
+    hero: { aiTag: "AI ସୁପାରିଶ", headlinePrefix: "ଆପଣଙ୍କ ପିଆଜ ପାଇଁ ସର୍ବାଧିକ ଆନୁମାନିକ ନିଟ୍ ଆୟ ପୁଣେ ବଜାରରେ ମିଳିପାରେ।", netRateLabel: "ଆନୁମାନିକ ନିଟ୍ ଦର", totalNetLabel: "ମୋଟ ଆନୁମାନିକ ନିଟ୍", perQuintal: "/ କ୍ୱିଣ୍ଟାଲ୍", viewDetails: "ବିବରଣୀ ଦେଖନ୍ତୁ" },
+    marketTable: { title: "ବଜାର ତୁଳନା", market: "ବଜାର", marketRate: "ବଜାର ଦର", estCost: "ଆନୁମାନିକ ଖର୍ଚ୍ଚ", netRate: "ନିଟ୍ ଦର", bestOption: "ସର୍ବୋତ୍ତମ ବିକଳ୍ପ" },
+    stats: { todaysPrice: "ଆଜିର ଦର", myStock: "ମୋର ଷ୍ଟକ୍", activeLots: "ସକ୍ରିୟ ଲଟ୍", recentTransactions: "ମୋର କାରବାର" },
     support: { needHelp: "ସାହାଯ୍ୟ ଦରକାର କି?", speakBtn: "କୁହନ୍ତୁ" },
     fpoCard: { title: "ମିଳିତ ବିକ୍ରୟ (FPO)", joinLot: "ଲଟରେ ଯୋଗ ଦିଅନ୍ତୁ" },
     forms: { calculateNetback: "ନିଟ୍ ଆୟ ତୁଳନା କରନ୍ତୁ", tapToSpeak: "ଭଏସ୍ ଟାଇପିଂ", listening: "ଶୁଣୁଛି..." },
@@ -632,7 +652,9 @@ export const TRANSLATIONS: Record<LocaleCode, UIStrings> = {
     brandTagline: "വിപണിയിൽ നിന്ന് നിങ്ങളുടെ കൃഷിയിടത്തിലേക്ക്",
     nav: { dashboard: "ഹോം", markets: "വിപണി വില", netback: "വിൽപ്പന അവസരങ്ങൾ", fpo: "കൂട്ടായ വിൽപ്പന (FPO)", buyers: "വാങ്ങുന്നവർ", orders: "എന്റെ ഇടപാടുകൾ", advisor: "AI ഉപദേശകൻ" },
     greeting: { helloFarmer: "നമസ്കാരം, കർഷക സുഹൃത്തേ", subtitle: "ഇന്നത്തെ വിപണി വിലയും അറ്റ ​​ലാഭവും — ഒരിടത്ത്." },
-    hero: { aiTag: "AI ശുപാർശ", headlinePrefix: "നിങ്ങളുടെ ഉള്ളിക്ക് ഏറ്റവും ഉയർന്ന അറ്റ ​​വരുമാനം പൂനെ വിപണിയിൽ ലഭിച്ചേക്കാം.", viewDetails: "വിശദാംശങ്ങൾ കാണുക" },
+    hero: { aiTag: "AI ശുപാർശ", headlinePrefix: "നിങ്ങളുടെ ഉള്ളിക്ക് ഏറ്റവും ഉയർന്ന അറ്റ ​​വരുമാനം പൂനെ വിപണിയിൽ ലഭിച്ചേക്കാം.", netRateLabel: "അറ്റ നിരക്ക് (അനുമാനം)", totalNetLabel: "ആകെ അറ്റ ​​വരുമാനം", perQuintal: "/ ക്വിന്റൽ", viewDetails: "വിശദാംശങ്ങൾ കാണുക" },
+    marketTable: { title: "വിപണി താരതമ്യം", market: "വിപണി", marketRate: "വിപണി വില", estCost: "ചെലവ്", netRate: "അറ്റ നിരക്ക്", bestOption: "മികച്ച ഓപ്ഷൻ" },
+    stats: { todaysPrice: "ഇന്നത്തെ വില", myStock: "എന്റെ ശേഖരം", activeLots: "സജീവ ലോട്ടുകൾ", recentTransactions: "എന്റെ ഇടപാടുകൾ" },
     support: { needHelp: "സഹായം വേണോ?", speakBtn: "സംസാരിക്കുക" },
     fpoCard: { title: "കൂട്ടായ വിൽപ്പന (FPO)", joinLot: "ലോട്ടിൽ ചേരുക" },
     forms: { calculateNetback: "അറ്റ ​​വരുമാനം താരതമ്യം ചെയ്യുക", tapToSpeak: "വോയ്സ് ടൈപ്പിംഗ്", listening: "കേൾക്കുന്നു..." },

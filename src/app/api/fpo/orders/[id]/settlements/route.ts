@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { toPaise } from "@/domain/money";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
+import { apiError } from "@/lib/security/api-response";
 import {
-  getIdempotencyRecord,
+  getIdempotencyRecordAsync,
   saveIdempotencyRecord,
 } from "@/lib/security/idempotency";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import { recordOrderSettlement } from "@/lib/store/repository";
 
@@ -31,19 +31,18 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["fpo_manager", "admin"])) {
-    return apiError(403, "FORBIDDEN", "Only FPO managers can reconcile settlements.");
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["fpo_manager", "admin"],
+    { scope: "settlements", maxRequests: 15, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
   const idempotencyKey = request.headers.get("Idempotency-Key");
   if (idempotencyKey) {
-    const cached = getIdempotencyRecord(
-      actor.uid,
+    const cached = await getIdempotencyRecordAsync(
+      auth.actor.uid,
       `settle:${id}:${idempotencyKey}`
     );
     if (cached) {
@@ -51,19 +50,10 @@ export async function POST(
     }
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
+  const parsed = await parseJsonBody(request, SettlementSchema);
+  if (!parsed.ok) return parsed.response;
 
-  const parsed = SettlementSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
-
-  const result = await recordOrderSettlement(actor, id, {
+  const result = await recordOrderSettlement(auth.actor, id, {
     pooledCostsPaise: toPaise(parsed.data.pooledCostsRupees),
     buyerDeductions: parsed.data.buyerDeductions.map((d) => ({
       label: sanitizeUserText(d.label, 80),
@@ -89,7 +79,12 @@ export async function POST(
 
   const payload = { entries: result.entries };
   if (idempotencyKey) {
-    saveIdempotencyRecord(actor.uid, `settle:${id}:${idempotencyKey}`, 201, payload);
+    saveIdempotencyRecord(
+      auth.actor.uid,
+      `settle:${id}:${idempotencyKey}`,
+      201,
+      payload
+    );
   }
   return NextResponse.json(payload, { status: 201 });
 }

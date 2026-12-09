@@ -34,6 +34,7 @@ export interface MarketFeedResult {
 export async function getMarketPricesWithFreshness(filters?: {
   commodityId?: string;
   district?: string;
+  grade?: string;
 }): Promise<MarketFeedResult> {
   const now = Date.now();
   if (!marketCache || now - marketCache.fetchedAt > CACHE_TTL_MS) {
@@ -48,7 +49,16 @@ export async function getMarketPricesWithFreshness(filters?: {
   }
   if (filters?.district) {
     const q = filters.district.toLowerCase();
-    filtered = filtered.filter((r) => r.district.toLowerCase().includes(q));
+    filtered = filtered.filter(
+      (r) =>
+        r.district.toLowerCase().includes(q) ||
+        r.marketName.toLowerCase().includes(q) ||
+        r.state.toLowerCase().includes(q)
+    );
+  }
+  if (filters?.grade) {
+    const g = filters.grade.toLowerCase();
+    filtered = filtered.filter((r) => (r.grade ?? "").toLowerCase() === g);
   }
 
   const refNow = new Date();

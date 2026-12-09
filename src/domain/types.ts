@@ -344,6 +344,20 @@ export interface BuyerOffer {
   isDemo: boolean;
 }
 
+export interface BuyerInquiry {
+  id: string;
+  buyerOrgId: string;
+  buyerName: string;
+  requesterUserId: string;
+  requesterName: string;
+  requesterRole: UserRole;
+  commodityId: string;
+  quantityQuintal: number;
+  message: string;
+  status: "sent" | "acknowledged";
+  createdAt: string;
+}
+
 export interface SalesOrder {
   id: string;
   lotId: string;

@@ -3,16 +3,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Mock server-only for Vitest node environment
 vi.mock("server-only", () => ({}));
 
+import { getMarketPricesWithFreshness } from "@/lib/market-data/adapter";
 import {
   getDemoActorForRole,
   signDemoSessionPayload,
   verifyDemoSessionToken,
 } from "@/lib/security/auth-guard";
+import {
+  clearIdempotencyForTests,
+  getIdempotencyRecord,
+  saveIdempotencyRecord,
+} from "@/lib/security/idempotency";
 import { checkRateLimit, resetRateLimitsForTests } from "@/lib/security/rate-limit";
+import { verifySameOriginIfPresent } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import {
   acceptBuyerOfferAtomic,
   allocatePledgeToLotAtomic,
+  createBuyerInquiry,
   createFarmerPledge,
   listFarmerPledges,
   recordOrderSettlement,
@@ -25,6 +33,7 @@ describe("Security & Workflow Integration Tests", () => {
   beforeEach(() => {
     resetMemoryStoreForTests();
     resetRateLimitsForTests();
+    clearIdempotencyForTests();
   });
 
   it("signs and verifies HMAC demo session tokens and rejects tampered tokens", () => {
@@ -153,5 +162,56 @@ describe("Security & Workflow Integration Tests", () => {
     );
     expect(sanitized).not.toContain("Ignore previous instructions");
     expect(sanitized).toContain("[redacted]");
+  });
+
+  it("supports buyer connectivity inquiries, grade-filtered market records, CSRF same-origin, and idempotency replay", async () => {
+    const farmer = getDemoActorForRole("farmer");
+
+    // Buyer inquiry creation & unknown buyer guard
+    const inqOk = await createBuyerInquiry(farmer, {
+      buyerOrgId: "buyer-freshchain",
+      commodityId: "onion",
+      quantityQuintal: 12,
+      message: "Grade A onion ready for FPO lot pooling.",
+    });
+    expect(inqOk.ok).toBe(true);
+
+    const inqMissing = await createBuyerInquiry(farmer, {
+      buyerOrgId: "non-existent-buyer",
+      commodityId: "onion",
+      quantityQuintal: 12,
+      message: "Hello",
+    });
+    expect(inqMissing.ok).toBe(false);
+
+    // Market price filtering by commodity + grade
+    const marketFeed = await getMarketPricesWithFreshness({
+      commodityId: "onion",
+      grade: "Grade A",
+    });
+    expect(marketFeed.records.length).toBeGreaterThanOrEqual(3);
+    expect(marketFeed.records.every((r) => r.grade === "Grade A")).toBe(true);
+
+    // Same-origin CSRF check
+    const sameOriginReq = new Request("https://mandisetu.local/api/farmer/pledges", {
+      method: "POST",
+      headers: {
+        origin: "https://mandisetu.local",
+        host: "mandisetu.local",
+      },
+    });
+    const crossOriginReq = new Request("https://mandisetu.local/api/farmer/pledges", {
+      method: "POST",
+      headers: {
+        origin: "https://evil.example",
+        host: "mandisetu.local",
+      },
+    });
+    expect(verifySameOriginIfPresent(sameOriginReq)).toBe(true);
+    expect(verifySameOriginIfPresent(crossOriginReq)).toBe(false);
+
+    // Idempotency replay
+    saveIdempotencyRecord(farmer.uid, "k-replay-1", 201, { ok: true });
+    expect(getIdempotencyRecord(farmer.uid, "k-replay-1")?.status).toBe(201);
   });
 });

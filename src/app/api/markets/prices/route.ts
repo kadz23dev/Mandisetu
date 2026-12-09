@@ -1,16 +1,35 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getMarketPricesWithFreshness } from "@/lib/market-data/adapter";
+import { zodValidationError } from "@/lib/security/api-response";
 import { listCommodities } from "@/lib/store/repository";
+
+const MarketsQuerySchema = z.object({
+  commodityId: z.string().max(60).optional(),
+  district: z.string().max(80).optional(),
+  grade: z.string().max(40).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const commodityId = searchParams.get("commodityId") || undefined;
-  const district = searchParams.get("district") || undefined;
-  const page = Math.max(1, Number(searchParams.get("page") || "1"));
-  const pageSize = Math.min(50, Math.max(1, Number(searchParams.get("pageSize") || "20")));
+  const parsed = MarketsQuerySchema.safeParse({
+    commodityId: searchParams.get("commodityId") || undefined,
+    district: searchParams.get("district") || undefined,
+    grade: searchParams.get("grade") || undefined,
+    page: searchParams.get("page") || undefined,
+    pageSize: searchParams.get("pageSize") || undefined,
+  });
+
+  if (!parsed.success) {
+    return zodValidationError(parsed.error.issues);
+  }
+
+  const { commodityId, district, grade, page, pageSize } = parsed.data;
 
   const [feed, commodities] = await Promise.all([
-    getMarketPricesWithFreshness({ commodityId, district }),
+    getMarketPricesWithFreshness({ commodityId, district, grade }),
     listCommodities(),
   ]);
 

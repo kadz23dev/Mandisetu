@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ShieldAlert, Store } from "lucide-react";
 import { formatINR } from "@/domain/money";
 import type {
+  BuyerInquiry,
   BuyerOffer,
   BuyerProfile,
   BuyerRequirement,
@@ -11,6 +12,7 @@ import type {
   CollectiveLot,
 } from "@/domain/types";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
+import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
 function reviewBadgeStyle(status: BuyerReviewStatus): string {
@@ -32,9 +34,18 @@ export default function BuyersPage() {
   const [profiles, setProfiles] = useState<BuyerProfile[]>([]);
   const [requirements, setRequirements] = useState<BuyerRequirement[]>([]);
   const [offers, setOffers] = useState<BuyerOffer[]>([]);
+  const [inquiries, setInquiries] = useState<BuyerInquiry[]>([]);
   const [lots, setLots] = useState<CollectiveLot[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Farmer / FPO buyer connectivity inquiry form
+  const [inqBuyerId, setInqBuyerId] = useState("buyer-freshchain");
+  const [inqCommodity, setInqCommodity] = useState("onion");
+  const [inqQty, setInqQty] = useState(12);
+  const [inqMessage, setInqMessage] = useState(
+    "Grade A Red Nasik onion ready for pickup/FPO pooling."
+  );
 
   // Buyer submit offer form
   const [offerLotId, setOfferLotId] = useState("lot-pune-onion-01");
@@ -55,10 +66,12 @@ export default function BuyersPage() {
         profiles: BuyerProfile[];
         requirements: BuyerRequirement[];
         offers: BuyerOffer[];
+        inquiries?: BuyerInquiry[];
       };
       setProfiles(bd.profiles);
       setRequirements(bd.requirements);
       setOffers(bd.offers);
+      setInquiries(bd.inquiries ?? []);
     }
     if (lRes.ok) {
       const ld = (await lRes.json()) as { lots: Array<{ lot: CollectiveLot }> };
@@ -116,6 +129,34 @@ export default function BuyersPage() {
     }
     setFeedback(
       `Offer accepted! Created Sales Order ${data.order?.id}. Go to My Orders to track weighment & settlement.`
+    );
+    await loadData();
+  };
+
+  const handleSendInquiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    const res = await fetch("/api/buyer/inquiries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        buyerOrgId: inqBuyerId,
+        commodityId: inqCommodity,
+        quantityQuintal: inqQty,
+        message: inqMessage,
+      }),
+    });
+    const data = (await res.json()) as {
+      inquiry?: BuyerInquiry;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      setError(data.error?.message ?? "Failed to send buyer inquiry.");
+      return;
+    }
+    setFeedback(
+      `Inquiry ${data.inquiry?.id} sent to ${data.inquiry?.buyerName}.`
     );
     await loadData();
   };
@@ -289,6 +330,118 @@ export default function BuyersPage() {
           ))}
         </div>
       </section>
+
+      {/* Direct Farmer/FPO -> Buyer Connectivity Inquiry */}
+      {(actor?.role === "farmer" || actor?.role === "fpo_manager" || actor?.role === "admin") && (
+        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+          <h3 className="text-lg font-extrabold text-[#153F18]">
+            Connect with a Reviewed Buyer
+          </h3>
+          <p className="mt-1 text-xs text-[#4B574B]">
+            Send a direct availability inquiry to a platform-reviewed buyer without sharing precise GPS coordinates.
+          </p>
+          <form
+            onSubmit={handleSendInquiry}
+            className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-4"
+          >
+            <div>
+              <label htmlFor="inq-buyer" className="block text-xs font-semibold">
+                Buyer Organization
+              </label>
+              <select
+                id="inq-buyer"
+                value={inqBuyerId}
+                onChange={(e) => setInqBuyerId(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              >
+                {profiles.map((p) => (
+                  <option key={p.orgId} value={p.orgId}>
+                    {p.orgName} ({t.reviewStatus[p.reviewStatus]})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="inq-comm" className="block text-xs font-semibold">
+                {t.forms.commodity}
+              </label>
+              <select
+                id="inq-comm"
+                value={inqCommodity}
+                onChange={(e) => setInqCommodity(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              >
+                <option value="onion">Onion</option>
+                <option value="soybean">Soybean</option>
+                <option value="turmeric">Turmeric</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="inq-qty" className="block text-xs font-semibold">
+                {t.forms.quantity} (qtl)
+              </label>
+              <input
+                id="inq-qty"
+                type="number"
+                min="1"
+                required
+                value={inqQty}
+                onChange={(e) => setInqQty(Number(e.target.value))}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="inq-msg" className="block text-xs font-semibold">
+                Message (Voice Typing)
+              </label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  id="inq-msg"
+                  type="text"
+                  required
+                  value={inqMessage}
+                  onChange={(e) => setInqMessage(e.target.value)}
+                  className="min-h-[44px] flex-1 rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+                />
+                <VoiceMicButton
+                  ariaLabel="Dictate message to buyer"
+                  onTranscript={(txt) => setInqMessage(txt)}
+                />
+              </div>
+            </div>
+            <div className="sm:col-span-4 flex justify-end">
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-xl bg-[#1B5E20] px-5 text-sm font-bold text-white hover:bg-[#144718]"
+              >
+                Send Buyer Connection Inquiry
+              </button>
+            </div>
+          </form>
+
+          {inquiries.length > 0 && (
+            <div className="mt-4 space-y-2 border-t border-[#ECE7DA] pt-3">
+              <p className="text-xs font-bold text-[#153F18]">
+                Sent Inquiries ({inquiries.length})
+              </p>
+              {inquiries.map((iq) => (
+                <div
+                  key={iq.id}
+                  className="rounded-xl bg-[#FAF8F3] p-3 text-xs flex justify-between"
+                >
+                  <span>
+                    <strong>{iq.buyerName}</strong> — {iq.quantityQuintal} qtl{" "}
+                    {iq.commodityId}: {iq.message}
+                  </span>
+                  <span className="font-bold text-[#1B5E20]">
+                    {iq.status.toUpperCase()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Buyer Offer Submission Form (visible for Buyer/Admin role) */}
       {(actor?.role === "buyer" || actor?.role === "admin") && (

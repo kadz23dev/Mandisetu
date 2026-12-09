@@ -395,7 +395,7 @@ export default function NetbackPage() {
       )}
 
       {/* Ranked Selling Option Cards */}
-      <div className="space-y-4">
+      <div className="space-y-4" aria-live="polite">
         {results.map((item) => (
           <article
             key={item.optionId}

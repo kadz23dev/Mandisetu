@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
-import { hasAllowedRole, resolveActor } from "@/lib/security/auth-guard";
+import { apiError } from "@/lib/security/api-response";
+import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import { transitionOrderStatus } from "@/lib/store/repository";
 
@@ -30,33 +30,19 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const actor = await resolveActor(request);
-  if (!actor) {
-    return apiError(401, "UNAUTHENTICATED", "Authentication required.");
-  }
-  if (!hasAllowedRole(actor, ["fpo_manager", "admin"])) {
-    return apiError(
-      403,
-      "FORBIDDEN",
-      "Only authorized FPO managers can record order status transitions."
-    );
-  }
+  const auth = await requireActorAndRole(
+    request,
+    ["fpo_manager", "admin"],
+    { scope: "order-events", maxRequests: 30, windowMs: 60_000 }
+  );
+  if (!auth.ok) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Malformed JSON body.");
-  }
-
-  const parsed = OrderEventSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
+  const parsed = await parseJsonBody(request, OrderEventSchema);
+  if (!parsed.ok) return parsed.response;
 
   const { id } = await context.params;
   const result = await transitionOrderStatus(
-    actor,
+    auth.actor,
     id,
     parsed.data.toStatus,
     sanitizeUserText(parsed.data.note, 300),
@@ -76,6 +62,5 @@ export async function POST(
       result.message
     );
   }
-
   return NextResponse.json({ order: result.order, event: result.event });
 }

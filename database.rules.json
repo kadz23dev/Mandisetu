@@ -88,6 +88,14 @@
       }
     },
 
+    "buyer_inquiries": {
+      ".indexOn": ["buyerOrgId", "requesterUserId"],
+      "$inqId": {
+        ".read": "auth != null && (data.child('requesterUserId').val() === auth.uid || root.child('buyer_members/' + data.child('buyerOrgId').val() + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && !data.exists() && newData.child('requesterUserId').val() === auth.uid"
+      }
+    },
+
     "buyer_offers": {
       ".indexOn": ["lotId", "buyerOrgId", "status"],
       "$offerId": {

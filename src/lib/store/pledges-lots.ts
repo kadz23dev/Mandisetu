@@ -1,0 +1,452 @@
+import "server-only";
+import {
+  evaluateLotReadiness,
+  validatePledgeAllocation,
+} from "@/domain/collective-lot";
+import type {
+  CollectiveLot,
+  Commodity,
+  FarmerPledge,
+  LotPledgeAllocation,
+  LotReadinessSummary,
+  MarketPriceRecord,
+  WeightUnit,
+} from "@/domain/types";
+import { getFirebaseAdmin } from "@/lib/firebase/admin";
+import type { AuthenticatedActor } from "@/lib/security/auth-guard";
+import {
+  appendAudit,
+  getMemoryStore,
+  makeId,
+  nowIso,
+  stripUndefined,
+  withMemoryLock,
+} from "./memory-store";
+import { ensureRtdbSeeded } from "./rtdb-seed";
+import { SEED_COMMODITIES } from "./seed-data";
+
+export type RepoResult<T> =
+  | ({ ok: true } & T)
+  | { ok: false; status: number; code: string; message: string };
+
+/** Lists supported agricultural commodities. */
+export async function listCommodities(): Promise<Commodity[]> {
+  return SEED_COMMODITIES;
+}
+
+/** Fetches market price records from RTDB (if configured) or demo sandbox store. */
+export async function listMarketPricesFromStore(): Promise<MarketPriceRecord[]> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
+    const snap = await admin.db.ref("market_prices").get();
+    const val = snap.val() as Record<string, MarketPriceRecord> | null;
+    if (val && Object.keys(val).length > 0) {
+      return Object.values(val);
+    }
+  }
+  return getMemoryStore().marketPrices;
+}
+
+/** Returns role-isolated farmer pledges (never exposed to buyers). */
+export async function listFarmerPledges(
+  actor: AuthenticatedActor
+): Promise<FarmerPledge[]> {
+  const admin = getFirebaseAdmin();
+  let all: FarmerPledge[];
+  if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
+    const snap = await admin.db.ref("farmer_pledges").get();
+    all = snap.val() ? (Object.values(snap.val()) as FarmerPledge[]) : [];
+  } else {
+    all = getMemoryStore().pledges;
+  }
+
+  if (actor.role === "admin") return all;
+  if (actor.role === "fpo_manager") {
+    return all.filter((p) => p.fpoId === (actor.fpoId ?? "fpo-sahyadri"));
+  }
+  if (actor.role === "farmer") {
+    return all.filter((p) => p.farmerUserId === actor.uid);
+  }
+  return [];
+}
+
+/** Persists a new farmer produce pledge and writes an audit record. */
+export async function createFarmerPledge(
+  actor: AuthenticatedActor,
+  input: {
+    fpoId: string;
+    commodityId: string;
+    variety: string;
+    grade: string;
+    availableQuantity: number;
+    unit: WeightUnit;
+    harvestFrom: string;
+    harvestTo: string;
+    pickupArea: string;
+    pickupRadiusKm?: number;
+    qualityAcknowledged: boolean;
+    idempotencyKey: string;
+  }
+): Promise<FarmerPledge> {
+  const pledge: FarmerPledge = {
+    id: makeId("plg"),
+    farmerUserId: actor.uid,
+    farmerAlias: actor.displayName,
+    fpoId: input.fpoId,
+    commodityId: input.commodityId,
+    variety: input.variety,
+    grade: input.grade,
+    availableQuantity: input.availableQuantity,
+    allocatedQuantity: 0,
+    unit: input.unit,
+    harvestFrom: input.harvestFrom,
+    harvestTo: input.harvestTo,
+    pickupArea: input.pickupArea,
+    pickupRadiusKm: input.pickupRadiusKm,
+    qualityAcknowledged: input.qualityAcknowledged,
+    status: "submitted",
+    idempotencyKey: input.idempotencyKey,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
+    await admin.db.ref(`farmer_pledges/${pledge.id}`).set(stripUndefined(pledge));
+  } else {
+    await withMemoryLock(() => {
+      getMemoryStore().pledges.unshift(pledge);
+    });
+  }
+
+  await appendAudit({
+    actorUserId: actor.uid,
+    actorRole: actor.role,
+    organizationId: input.fpoId,
+    entityType: "farmer_pledge",
+    entityId: pledge.id,
+    action: "PLEDGE_CREATED",
+    summary: `Pledged ${pledge.availableQuantity} ${pledge.unit} of ${pledge.commodityId} (${pledge.grade}).`,
+  });
+  return pledge;
+}
+
+function validateCancelEligibility(
+  actor: AuthenticatedActor,
+  existing: FarmerPledge | null
+): RepoResult<{ pledge: FarmerPledge }> {
+  if (!existing) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Pledge not found." };
+  }
+  if (existing.farmerUserId !== actor.uid && actor.role !== "admin") {
+    return { ok: false, status: 403, code: "FORBIDDEN", message: "Cannot cancel another farmer's pledge." };
+  }
+  if (existing.allocatedQuantity > 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: "CONFLICT",
+      message: "Cannot cancel a pledge that already has active FPO lot allocations.",
+    };
+  }
+  return {
+    ok: true,
+    pledge: { ...existing, status: "cancelled", updatedAt: nowIso() },
+  };
+}
+
+/** Cancels an unallocated pledge if owned by the requesting farmer or an admin. */
+export async function cancelFarmerPledge(
+  actor: AuthenticatedActor,
+  pledgeId: string
+): Promise<RepoResult<{ pledge: FarmerPledge }>> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const ref = admin.db.ref(`farmer_pledges/${pledgeId}`);
+    const snap = await ref.get();
+    const check = validateCancelEligibility(actor, snap.val() as FarmerPledge | null);
+    if (!check.ok) return check;
+    await ref.set(stripUndefined(check.pledge));
+    return check;
+  }
+
+  return withMemoryLock(() => {
+    const store = getMemoryStore();
+    const idx = store.pledges.findIndex((p) => p.id === pledgeId);
+    const check = validateCancelEligibility(actor, idx === -1 ? null : store.pledges[idx]!);
+    if (!check.ok) return check;
+    store.pledges[idx] = check.pledge;
+    return check;
+  });
+}
+
+/** Lists collective lots alongside compatibility and readiness summaries. */
+export async function listCollectiveLotsWithReadiness(
+  actor: AuthenticatedActor
+): Promise<Array<{ lot: CollectiveLot; readiness: LotReadinessSummary }>> {
+  const admin = getFirebaseAdmin();
+  let lots: CollectiveLot[];
+  let pledges: FarmerPledge[];
+  let allocations: LotPledgeAllocation[];
+
+  if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
+    const [lotsSnap, pledgesSnap, allocSnap] = await Promise.all([
+      admin.db.ref("collective_lots").get(),
+      admin.db.ref("farmer_pledges").get(),
+      admin.db.ref("lot_allocations").get(),
+    ]);
+    lots = lotsSnap.val() ? (Object.values(lotsSnap.val()) as CollectiveLot[]) : [];
+    pledges = pledgesSnap.val() ? (Object.values(pledgesSnap.val()) as FarmerPledge[]) : [];
+    allocations = allocSnap.val() ? (Object.values(allocSnap.val()) as LotPledgeAllocation[]) : [];
+  } else {
+    const store = getMemoryStore();
+    lots = store.lots;
+    pledges = store.pledges;
+    allocations = store.allocations;
+  }
+
+  const visibleLots = lots.filter((lot) => {
+    if (actor.role === "admin" || actor.role === "farmer") return true;
+    if (actor.role === "fpo_manager") {
+      return lot.fpoId === (actor.fpoId ?? "fpo-sahyadri");
+    }
+    return lot.status === "ready" || lot.status === "offered" || lot.status === "matched";
+  });
+
+  return visibleLots.map((lot) => {
+    const fpoPledges = pledges.filter((p) => p.fpoId === lot.fpoId);
+    const readiness = evaluateLotReadiness(lot, fpoPledges, allocations);
+    if (actor.role === "buyer") {
+      readiness.compatiblePledges = [];
+      readiness.excludedPledges = [];
+    }
+    return { lot, readiness };
+  });
+}
+
+/** Creates a new FPO collective lot. */
+export async function createCollectiveLot(
+  actor: AuthenticatedActor,
+  input: {
+    title: string;
+    commodityId: string;
+    variety: string;
+    acceptedGrades: string[];
+    targetQuantity: number;
+    unit: WeightUnit;
+    harvestWindowStart: string;
+    harvestWindowEnd: string;
+    pickupArea: string;
+    maxPickupRadiusKm: number;
+    buyerRequirementId?: string;
+  }
+): Promise<CollectiveLot> {
+  const fpoId = actor.fpoId ?? "fpo-sahyadri";
+  const lot: CollectiveLot = {
+    id: makeId("lot"),
+    fpoId,
+    fpoName: "Sahyadri Krishi Producer Co. (FPO)",
+    title: input.title,
+    commodityId: input.commodityId,
+    variety: input.variety,
+    acceptedGrades: input.acceptedGrades,
+    targetQuantity: input.targetQuantity,
+    unit: input.unit,
+    harvestWindowStart: input.harvestWindowStart,
+    harvestWindowEnd: input.harvestWindowEnd,
+    pickupArea: input.pickupArea,
+    maxPickupRadiusKm: input.maxPickupRadiusKm,
+    status: "collecting",
+    buyerRequirementId: input.buyerRequirementId,
+    createdBy: actor.uid,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+    isDemo: actor.isDemoSession,
+  };
+
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    await admin.db.ref(`collective_lots/${lot.id}`).set(stripUndefined(lot));
+  } else {
+    await withMemoryLock(() => {
+      getMemoryStore().lots.unshift(lot);
+    });
+  }
+
+  await appendAudit({
+    actorUserId: actor.uid,
+    actorRole: actor.role,
+    organizationId: fpoId,
+    entityType: "collective_lot",
+    entityId: lot.id,
+    action: "LOT_CREATED",
+    summary: `Created collective lot "${lot.title}" (${lot.targetQuantity} ${lot.unit}).`,
+  });
+  return lot;
+}
+
+function buildAllocationRecord(
+  actor: AuthenticatedActor,
+  lot: CollectiveLot,
+  pledge: FarmerPledge,
+  requestedQuantity: number
+): LotPledgeAllocation {
+  return {
+    id: makeId("alloc"),
+    lotId: lot.id,
+    pledgeId: pledge.id,
+    farmerUserId: pledge.farmerUserId,
+    farmerAlias: pledge.farmerAlias,
+    allocatedQuantity: requestedQuantity,
+    unit: lot.unit,
+    status: "active",
+    allocatedAt: nowIso(),
+    allocatedBy: actor.uid,
+  };
+}
+
+/**
+ * Atomically allocates compatible farmer pledge quantity into an FPO collective lot.
+ */
+export async function allocatePledgeToLotAtomic(
+  actor: AuthenticatedActor,
+  lotId: string,
+  pledgeId: string,
+  requestedQuantity: number
+): Promise<RepoResult<{ allocation: LotPledgeAllocation; readiness: LotReadinessSummary }>> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const db = admin.db;
+    const [lotSnap, allocSnap] = await Promise.all([
+      db.ref(`collective_lots/${lotId}`).get(),
+      db.ref("lot_allocations").get(),
+    ]);
+    const lot = lotSnap.val() as CollectiveLot | null;
+    if (!lot) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Lot not found." };
+    }
+    if (actor.role !== "admin" && lot.fpoId !== (actor.fpoId ?? "fpo-sahyadri")) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized for this FPO lot." };
+    }
+    const allAllocations = allocSnap.val()
+      ? (Object.values(allocSnap.val()) as LotPledgeAllocation[])
+      : [];
+
+    let rejection: { code: string; message: string } | null = null;
+    const txResult = await db
+      .ref(`farmer_pledges/${pledgeId}`)
+      .transaction((current: FarmerPledge | null) => {
+        if (!current) {
+          rejection = { code: "NOT_FOUND", message: "Pledge not found." };
+          return undefined;
+        }
+        const check = validatePledgeAllocation(
+          lot,
+          current,
+          requestedQuantity,
+          allAllocations.filter((a) => a.lotId === lotId)
+        );
+        if (!check.ok) {
+          rejection = { code: check.code, message: check.message };
+          return undefined;
+        }
+        const newAllocated = current.allocatedQuantity + check.allocatedInPledgeUnit;
+        return stripUndefined({
+          ...current,
+          allocatedQuantity: newAllocated,
+          status: newAllocated >= current.availableQuantity ? "allocated" : "accepted",
+          updatedAt: nowIso(),
+        });
+      });
+
+    if (!txResult.committed || rejection) {
+      const err = rejection as { code: string; message: string } | null;
+      return {
+        ok: false,
+        status: err?.code === "NOT_FOUND" ? 404 : 409,
+        code: err?.code ?? "CONFLICT",
+        message: err?.message ?? "Allocation aborted due to concurrent update.",
+      };
+    }
+
+    const updatedPledge = txResult.snapshot.val() as FarmerPledge;
+    const allocation = buildAllocationRecord(actor, lot, updatedPledge, requestedQuantity);
+    await db.ref(`lot_allocations/${allocation.id}`).set(stripUndefined(allocation));
+
+    const pledgesSnap = await db.ref("farmer_pledges").get();
+    const allPledges = pledgesSnap.val()
+      ? (Object.values(pledgesSnap.val()) as FarmerPledge[])
+      : [];
+    const readiness = evaluateLotReadiness(
+      lot,
+      allPledges.filter((p) => p.fpoId === lot.fpoId),
+      [...allAllocations, allocation]
+    );
+    if (readiness.isReadyForOffer && lot.status === "collecting") {
+      await db.ref(`collective_lots/${lot.id}/status`).set("ready");
+    }
+    return { ok: true, allocation, readiness };
+  }
+
+  return withMemoryLock(async () => {
+    const store = getMemoryStore();
+    const lot = store.lots.find((l) => l.id === lotId);
+    if (!lot) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Lot not found." };
+    }
+    if (actor.role !== "admin" && lot.fpoId !== actor.fpoId) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized for this FPO lot." };
+    }
+    const pledgeIdx = store.pledges.findIndex((p) => p.id === pledgeId);
+    if (pledgeIdx === -1) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Pledge not found." };
+    }
+    const pledge = store.pledges[pledgeIdx]!;
+    const check = validatePledgeAllocation(
+      lot,
+      pledge,
+      requestedQuantity,
+      store.allocations.filter((a) => a.lotId === lotId)
+    );
+    if (!check.ok) {
+      return { ok: false, status: 409, code: check.code, message: check.message };
+    }
+
+    const newAllocated = pledge.allocatedQuantity + check.allocatedInPledgeUnit;
+    const updatedPledge: FarmerPledge = {
+      ...pledge,
+      allocatedQuantity: newAllocated,
+      status: newAllocated >= pledge.availableQuantity ? "allocated" : "accepted",
+      updatedAt: nowIso(),
+    };
+    store.pledges[pledgeIdx] = updatedPledge;
+
+    const allocation = buildAllocationRecord(actor, lot, updatedPledge, requestedQuantity);
+    store.allocations.push(allocation);
+
+    const readiness = evaluateLotReadiness(
+      lot,
+      store.pledges.filter((p) => p.fpoId === lot.fpoId),
+      store.allocations
+    );
+    if (readiness.isReadyForOffer && lot.status === "collecting") {
+      lot.status = "ready";
+      lot.updatedAt = nowIso();
+    }
+
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: lot.fpoId,
+      entityType: "lot_allocation",
+      entityId: allocation.id,
+      action: "PLEDGE_ALLOCATED",
+      summary: `Allocated ${requestedQuantity} ${lot.unit} from pledge ${pledgeId} to lot ${lotId}.`,
+    });
+    return { ok: true, allocation, readiness };
+  });
+}

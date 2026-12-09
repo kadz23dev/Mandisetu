@@ -3,7 +3,9 @@ import { z } from "zod";
 import { rankSellingOptions } from "@/domain/netback";
 import { toPaise } from "@/domain/money";
 import { getMarketPricesWithFreshness } from "@/lib/market-data/adapter";
-import { apiError, zodValidationError } from "@/lib/security/api-response";
+import { apiError } from "@/lib/security/api-response";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { parseJsonBody } from "@/lib/security/route-helpers";
 import { buildDefaultSellingOptionsForCommodity } from "@/lib/store/seed-data";
 
 const CustomCostOverrideSchema = z.object({
@@ -26,17 +28,16 @@ const NetbackRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError(400, "VALIDATION_ERROR", "Invalid JSON payload.");
+  const ip = request.headers.get("x-forwarded-for") ?? "local";
+  const rl = checkRateLimit(`netback:${ip}`, 40, 60_000);
+  if (!rl.allowed) {
+    return apiError(429, "RATE_LIMITED", "Rate limit exceeded.", [], {
+      "Retry-After": String(rl.retryAfterSeconds),
+    });
   }
 
-  const parsed = NetbackRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return zodValidationError(parsed.error.issues);
-  }
+  const parsed = await parseJsonBody(request, NetbackRequestSchema);
+  if (!parsed.ok) return parsed.response;
 
   const feed = await getMarketPricesWithFreshness({
     commodityId: parsed.data.commodityId,

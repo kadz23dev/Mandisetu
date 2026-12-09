@@ -36,10 +36,19 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
   test("demonstrates 11-language switch preserving form state + full Farmer-FPO-Buyer-Settlement workflow", async ({
     page,
   }) => {
-    // 1. Dashboard loads in Marathi with Pune netback recommendation
+    // 1. Dashboard loads in Marathi with Pune netback recommendation + Guided steps + Escape modal keyboard test
     await page.goto("/");
     await expect(page.getByText("MandiSetu").first()).toBeVisible();
     await expect(page.getByText("₹2,420").first()).toBeVisible();
+    await page.getByRole("banner").getByRole("button", { name: /बोलवा|Speak/i }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+
+    // 1b. Market Price Intelligence grade filter -> Netback link
+    await page.goto("/markets");
+    await page.locator("#mkt-grade").selectOption("Grade A");
+    await expect(page.getByRole("link", { name: /Netback/i }).first()).toBeVisible();
 
     // 2. Navigate to Netback calculator, edit quantity & custom note, then switch language -> preserves form state!
     await page.goto("/netback");
