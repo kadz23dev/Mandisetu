@@ -256,7 +256,7 @@ export default function OrdersPage() {
             </div>
 
             {/* Weighments */}
-            <div className="border-t border-[#ECE7DA] pt-4 space-y-3">
+            <div id="weighment" className="border-t border-[#ECE7DA] pt-4 space-y-3">
               <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#5A665A]">
                 <Scale className="h-4 w-4" aria-hidden="true" />
                 <span>Actual Weighbridge Slips ({ordWeighments.length})</span>

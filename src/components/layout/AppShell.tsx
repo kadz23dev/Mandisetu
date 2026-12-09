@@ -1,21 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Bell,
+  Boxes,
   Calculator,
   ClipboardList,
   Globe,
   Headphones,
+  HelpCircle,
   Home,
   Menu,
   Mic,
+  Scale,
+  Settings,
   ShieldCheck,
   Sparkles,
   Store,
+  TrendingUp,
+  Truck,
   UserCog,
   Users,
   X,
@@ -32,6 +38,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState("#dashboard");
+
+  useEffect(() => {
+    const syncHash = () => {
+      if (typeof window !== "undefined") {
+        setActiveHash(window.location.hash || "#dashboard");
+      }
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [pathname]);
 
   if (pathname === "/login") {
     return <>{children}</>;
@@ -59,12 +77,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ]
       : actor?.role === "fpo_manager"
         ? [
-            { href: "/fpo", label: t.nav.fpo, icon: Users },
-            { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-            { href: "/buyers", label: t.nav.buyers, icon: Store },
-            { href: "/orders", label: t.nav.orders, icon: ClipboardList },
-            { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
-            { href: "/account", label: t.nav.account, icon: UserCog },
+            { href: "/fpo#dashboard", label: "Dashboard", icon: Home },
+            { href: "/fpo#members", label: "Members", icon: Users },
+            { href: "/fpo#pledges", label: "Farmer Pledges", icon: ClipboardList },
+            { href: "/fpo#lots", label: "Collective Lots", icon: Boxes },
+            { href: "/buyers", label: "Buyer Offers", icon: Store },
+            { href: "/orders", label: "Orders & Dispatch", icon: Truck },
+            { href: "/orders#weighment", label: "Weighment & Payouts", icon: Scale },
+            { href: "/fpo#reports", label: "Reports & Analytics", icon: TrendingUp },
           ]
         : actor?.role === "buyer"
           ? [
@@ -116,16 +136,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Primary Navigation */}
         <nav aria-label="Main Navigation" className="mt-6 space-y-1.5">
           {navItems.map((item) => {
+            const [itemPath, itemHash] = item.href.split("#");
+            const basePath = itemPath || "/";
             const active =
-              item.href === "/"
+              basePath === "/"
                 ? pathname === "/"
-                : pathname.startsWith(item.href);
+                : itemHash
+                  ? pathname.startsWith(basePath) &&
+                    (activeHash === `#${itemHash}` ||
+                      (itemHash === "dashboard" && pathname === "/fpo" && !activeHash))
+                  : pathname.startsWith(basePath) &&
+                    !(basePath === "/orders" && activeHash === "#weighment");
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => {
+                  if (itemHash) setActiveHash(`#${itemHash}`);
+                  else setActiveHash("");
+                  setMobileMenuOpen(false);
+                }}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-[46px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                   active
@@ -138,6 +169,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          {actor?.role === "fpo_manager" && !isPending && (
+            <div className="mt-4 border-t border-[#ECE7DA] pt-3 space-y-1">
+              <Link
+                href="/account"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+                  pathname.startsWith("/account")
+                    ? "bg-[#1B5E20] text-white shadow-sm"
+                    : "text-[#2A382A] hover:bg-[#EBF3EB] hover:text-[#153F18]"
+                }`}
+              >
+                <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Settings</span>
+              </Link>
+              <Link
+                href="/advisor"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${
+                  pathname.startsWith("/advisor")
+                    ? "bg-[#1B5E20] text-white shadow-sm"
+                    : "text-[#2A382A] hover:bg-[#EBF3EB] hover:text-[#153F18]"
+                }`}
+              >
+                <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Help &amp; Support</span>
+              </Link>
+            </div>
+          )}
         </nav>
       </div>
 

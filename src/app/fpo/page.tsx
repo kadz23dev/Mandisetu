@@ -1,19 +1,29 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  Boxes,
   CheckCircle2,
+  ClipboardCheck,
+  IndianRupee,
   Plus,
+  Scale,
   ShieldAlert,
+  Store,
+  TrendingUp,
   Users,
 } from "lucide-react";
 import type {
+  BuyerOffer,
   CollectiveLot,
   FarmerPledge,
   LotReadinessSummary,
+  SettlementEntry,
   WeightUnit,
 } from "@/domain/types";
+import { convertQuantity } from "@/domain/units";
 import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
@@ -31,6 +41,13 @@ export default function FpoCollectivePage() {
   const [members, setMembers] = useState<
     Array<{ uid: string; displayName: string; district?: string; pledgeCount: number }>
   >([]);
+  const [offers, setOffers] = useState<BuyerOffer[]>([]);
+  const [totalPayoutPaise, setTotalPayoutPaise] = useState(0);
+  const [showCreateLotForm, setShowCreateLotForm] = useState(false);
+  const [lotTitle, setLotTitle] = useState("Red Nasik Grade A Bulk Lot");
+  const [lotTargetQty, setLotTargetQty] = useState(60);
+  const [lotVariety, setLotVariety] = useState("Red Nasik");
+  const [lotPickupArea, setLotPickupArea] = useState("Junnar, Pune");
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,10 +72,12 @@ export default function FpoCollectivePage() {
     setLoading(true);
     setError(null);
     try {
-      const [lotsRes, pledgesRes, membersRes] = await Promise.all([
+      const [lotsRes, pledgesRes, membersRes, marketRes, ordersRes] = await Promise.all([
         fetch("/api/fpo/lots", { cache: "no-store" }),
         fetch("/api/farmer/pledges", { cache: "no-store" }),
         fetch("/api/fpo/members", { cache: "no-store" }),
+        fetch("/api/buyer/marketplace", { cache: "no-store" }),
+        fetch("/api/fpo/orders", { cache: "no-store" }),
       ]);
       if (lotsRes.ok) {
         const ld = (await lotsRes.json()) as { lots: LotWithReadiness[] };
@@ -78,6 +97,20 @@ export default function FpoCollectivePage() {
           }>;
         };
         setMembers(md.members);
+      }
+      if (marketRes.ok) {
+        const mk = (await marketRes.json()) as { offers?: BuyerOffer[] };
+        setOffers(mk.offers ?? []);
+      }
+      if (ordersRes.ok) {
+        const od = (await ordersRes.json()) as {
+          settlements?: SettlementEntry[];
+        };
+        const sumPaise = (od.settlements ?? []).reduce(
+          (acc, s) => acc + (s.netPayablePaise ?? 0),
+          0
+        );
+        setTotalPayoutPaise(sumPaise);
       }
     } catch {
       setError("Failed to load FPO collective workspace.");
@@ -166,48 +199,194 @@ export default function FpoCollectivePage() {
     await loadWorkspace();
   };
 
+  const handleCreateLot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    const res = await fetch("/api/fpo/lots", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: lotTitle.trim(),
+        commodityId,
+        variety: lotVariety.trim(),
+        acceptedGrades: [grade],
+        targetQuantity: lotTargetQty,
+        unit: "quintal",
+        harvestWindowStart: harvestFrom,
+        harvestWindowEnd: harvestTo,
+        pickupArea: lotPickupArea.trim(),
+        maxPickupRadiusKm: 40,
+      }),
+    });
+    const data = (await res.json()) as {
+      lot?: CollectiveLot;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      setError(data.error?.message ?? "Failed to create collective lot.");
+      return;
+    }
+    setFeedback(`Created collective lot "${data.lot?.title ?? lotTitle}".`);
+    setShowCreateLotForm(false);
+    await loadWorkspace();
+  };
+
+  const totalPledgedQuintal = pledges
+    .filter((p) => p.status !== "cancelled" && p.status !== "rejected")
+    .reduce((sum, p) => sum + convertQuantity(p.availableQuantity, p.unit, "quintal"), 0);
+  const pendingPledgesCount = pledges.filter((p) => p.status === "submitted").length;
+  const pendingOffersCount = offers.filter((o) => o.status === "submitted").length;
+
   return (
     <RolePageGuard allowedRoles={["fpo_manager", "admin"]}>
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-extrabold text-[#153F18]">
-            {t.nav.fpo}
-          </h2>
-          <p className="mt-1 text-sm text-[#4B574B]">
-            Compatible farmer pledges are pooled atomically; incompatible grades
-            or harvest windows are separated with clear reasons.
-          </p>
+      <section id="dashboard" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-extrabold text-[#153F18]">
+              FPO Operational Control Centre
+            </h2>
+            <p className="mt-1 text-sm text-[#4B574B]">
+              Review farmer pledges, build compatible collective lots, compare
+              buyer offers, record weighments, and reconcile payouts.
+            </p>
+          </div>
+
+          {/* Quick demo role toggle for testing Farmer vs FPO Manager views */}
+          {actor?.isDemoSession && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void switchDemoRole("farmer")}
+                className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
+                  actor.role === "farmer"
+                    ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                    : "border-[#D8D3C4] bg-white"
+                }`}
+              >
+                {t.roles.farmer}
+              </button>
+              <button
+                type="button"
+                onClick={() => void switchDemoRole("fpo_manager")}
+                className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
+                  actor.role === "fpo_manager"
+                    ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                    : "border-[#D8D3C4] bg-white"
+                }`}
+              >
+                {t.roles.fpo_manager}
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Quick demo role toggle for testing Farmer vs FPO Manager views */}
-        {actor?.isDemoSession && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void switchDemoRole("farmer")}
-              className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
-                actor.role === "farmer"
-                  ? "border-[#1B5E20] bg-[#1B5E20] text-white"
-                  : "border-[#D8D3C4] bg-white"
-              }`}
-            >
-              {t.roles.farmer}
-            </button>
-            <button
-              type="button"
-              onClick={() => void switchDemoRole("fpo_manager")}
-              className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
-                actor.role === "fpo_manager"
-                  ? "border-[#1B5E20] bg-[#1B5E20] text-white"
-                  : "border-[#D8D3C4] bg-white"
-              }`}
-            >
-              {t.roles.fpo_manager}
-            </button>
+        {/* 5 Operational KPI Cards (Computed from actual FPO records) */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+              <Users className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+              <span>FPO Members</span>
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+              {members.length}
+            </p>
+            <p className="mt-1 text-[11px] text-[#4B574B]">Registered farmers</p>
           </div>
-        )}
-      </div>
+
+          <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+              <ClipboardCheck className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+              <span>Total Pledged</span>
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+              {totalPledgedQuintal.toFixed(1)} qtl
+            </p>
+            <p className="mt-1 text-[11px] text-[#4B574B]">
+              {pendingPledgesCount} pending review
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+              <Boxes className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+              <span>Active Lots</span>
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+              {lots.length}
+            </p>
+            <p className="mt-1 text-[11px] text-[#4B574B]">
+              {lots.filter((l) => l.readiness.isReadyForOffer).length} ready for buyers
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+              <Store className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+              <span>Buyer Offers</span>
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+              {pendingOffersCount}
+            </p>
+            <p className="mt-1 text-[11px] text-[#4B574B]">
+              {offers.length} total offers
+            </p>
+          </div>
+
+          <div className="col-span-2 sm:col-span-1 rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+              <IndianRupee className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+              <span>Total Payouts</span>
+            </p>
+            <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
+              ₹{Math.round(totalPayoutPaise / 100).toLocaleString("en-IN")}
+            </p>
+            <p className="mt-1 text-[11px] text-[#4B574B]">Settled to farmers</p>
+          </div>
+        </div>
+
+        {/* Quick Actions Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE5DC] bg-[#F7FAF7] p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreateLotForm(true);
+                document.getElementById("lots")?.scrollIntoView({ behavior: "smooth" });
+              }}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Create Lot</span>
+            </button>
+            <a
+              href="#lots"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
+            >
+              <Boxes className="h-4 w-4" aria-hidden="true" />
+              <span>Post to Buyers</span>
+            </a>
+            <Link
+              href="/orders#weighment"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
+            >
+              <Scale className="h-4 w-4" aria-hidden="true" />
+              <span>Record Weighment</span>
+            </Link>
+            <Link
+              href="/orders#weighment"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
+            >
+              <IndianRupee className="h-4 w-4" aria-hidden="true" />
+              <span>Process Payouts</span>
+            </Link>
+          </div>
+          <p className="text-[11px] font-medium text-[#4B574B]">
+            Workflow: Farmer Pledges → Collective Lots → Buyer Offers → Orders &amp; Dispatch → Weighment &amp; Payouts
+          </p>
+        </div>
+      </section>
 
       {feedback && (
         <div
@@ -406,6 +585,95 @@ export default function FpoCollectivePage() {
       )}
 
       {/* Collective Lots & Compatibility Analyzer */}
+      <section id="lots" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-extrabold text-[#153F18]">
+              Collective Lots &amp; Lot Readiness ({lots.length})
+            </h3>
+            <p className="text-xs text-[#4B574B]">
+              Check quantity target, grade compatibility, and harvest windows before publishing to reviewed buyers.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCreateLotForm((prev) => !prev)}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>{showCreateLotForm ? "Hide Create Lot" : "New Collective Lot"}</span>
+          </button>
+        </div>
+
+        {showCreateLotForm && (
+          <form
+            onSubmit={handleCreateLot}
+            className="grid grid-cols-1 gap-4 rounded-3xl border border-[#DCE5DC] bg-[#F7FAF7] p-5 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <div className="sm:col-span-2">
+              <label htmlFor="lot-title" className="block text-xs font-semibold">
+                Lot Title
+              </label>
+              <input
+                id="lot-title"
+                type="text"
+                required
+                value={lotTitle}
+                onChange={(e) => setLotTitle(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-white px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="lot-variety" className="block text-xs font-semibold">
+                Variety
+              </label>
+              <input
+                id="lot-variety"
+                type="text"
+                required
+                value={lotVariety}
+                onChange={(e) => setLotVariety(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-white px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="lot-target" className="block text-xs font-semibold">
+                Target Quantity (qtl)
+              </label>
+              <input
+                id="lot-target"
+                type="number"
+                min="1"
+                required
+                value={lotTargetQty}
+                onChange={(e) => setLotTargetQty(Number(e.target.value))}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-white px-3 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="lot-pickup" className="block text-xs font-semibold">
+                Pickup Belt / Collection Centre
+              </label>
+              <input
+                id="lot-pickup"
+                type="text"
+                required
+                value={lotPickupArea}
+                onChange={(e) => setLotPickupArea(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D8D3C4] bg-white px-3 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2 flex items-end justify-end">
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-xl bg-[#1B5E20] px-6 text-sm font-bold text-white hover:bg-[#144718]"
+              >
+                Create Collective Lot
+              </button>
+            </div>
+          </form>
+        )}
+
       {loading ? (
         <div className="rounded-3xl border border-[#E4DFD0] bg-white p-8 text-center text-sm">
           {t.forms.loading}
@@ -572,10 +840,11 @@ export default function FpoCollectivePage() {
           ))}
         </div>
       )}
+      </section>
 
       {/* Active Pledges Table */}
       {pledges.length > 0 && (
-        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <section id="pledges" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
           <h3 className="text-lg font-extrabold text-[#153F18]">
             Submitted Pledges ({pledges.length})
           </h3>
@@ -666,7 +935,7 @@ export default function FpoCollectivePage() {
       )}
 
       {/* Registered / Participating FPO Members */}
-      <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+      <section id="members" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
         <h3 className="text-lg font-extrabold text-[#153F18]">
           FPO Participating Members ({members.length})
         </h3>
@@ -676,12 +945,58 @@ export default function FpoCollectivePage() {
               key={m.uid}
               className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-3.5 text-sm"
             >
-              <p className="font-bold text-[#153F18]">{m.displayName}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-[#153F18]">{m.displayName}</p>
+                <span className="rounded-full bg-[#EBF3EB] px-2 py-0.5 text-[10px] font-bold text-[#153F18]">
+                  Active
+                </span>
+              </div>
               <p className="text-xs text-[#4B574B]">
                 {m.district ?? "Maharashtra"} • {m.pledgeCount} pledge(s)
               </p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Reports & Analytics */}
+      <section id="reports" className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <h3 className="flex items-center gap-2 text-lg font-extrabold text-[#153F18]">
+          <TrendingUp className="h-5 w-5 text-[#1B5E20]" aria-hidden="true" />
+          <span>FPO Reports &amp; Analytics</span>
+        </h3>
+        <p className="mt-1 text-xs text-[#4B574B]">
+          Lot readiness, pooled vs target quantities, and farmer contribution metrics computed from actual FPO records.
+        </p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-[#ECE7DA] text-xs font-bold text-[#5A665A]">
+                <th scope="col" className="py-2 pr-3">Collective Lot</th>
+                <th scope="col" className="py-2 px-3">Commodity &amp; Variety</th>
+                <th scope="col" className="py-2 px-3">Pooled / Target</th>
+                <th scope="col" className="py-2 px-3">Readiness</th>
+                <th scope="col" className="py-2 pl-3 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1EDE2]">
+              {lots.map(({ lot, readiness }) => (
+                <tr key={`rep-${lot.id}`}>
+                  <td className="py-2.5 pr-3 font-semibold text-[#153F18]">{lot.title}</td>
+                  <td className="py-2.5 px-3">{lot.commodityId} ({lot.variety})</td>
+                  <td className="py-2.5 px-3 tabular-nums">
+                    {readiness.pooledQuantityQuintal} / {readiness.targetQuantityQuintal} qtl
+                  </td>
+                  <td className="py-2.5 px-3 tabular-nums">{readiness.readinessPercent}%</td>
+                  <td className="py-2.5 pl-3 text-right">
+                    <span className="rounded-full bg-[#EBF3EB] px-2.5 py-0.5 text-xs font-bold text-[#153F18]">
+                      {lot.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
     </div>
