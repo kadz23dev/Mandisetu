@@ -9,6 +9,7 @@ const CORE_ROUTES = [
   "/buyers",
   "/orders",
   "/advisor",
+  "/login",
 ];
 
 test.describe("MandiSetu E2E & Accessibility Suite", () => {

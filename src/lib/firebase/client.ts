@@ -8,6 +8,7 @@ import { getFirebaseClientConfig, isFirebaseClientConfigured } from "./config";
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Database | null = null;
+let analyticsInitialized = false;
 
 export function getFirebaseClient(): {
   configured: boolean;
@@ -30,4 +31,20 @@ export function getFirebaseClient(): {
     auth: cachedAuth,
     database: cachedDb,
   };
+}
+
+export async function initFirebaseAnalyticsIfSupported(): Promise<void> {
+  if (typeof window === "undefined" || analyticsInitialized) return;
+  const fb = getFirebaseClient();
+  const cfg = getFirebaseClientConfig();
+  if (!fb.configured || !fb.app || !cfg.measurementId) return;
+  try {
+    const analyticsMod = await import("firebase/analytics");
+    if (await analyticsMod.isSupported()) {
+      analyticsMod.getAnalytics(fb.app);
+      analyticsInitialized = true;
+    }
+  } catch {
+    // Analytics optional; ignore if blocked by browser privacy settings
+  }
 }

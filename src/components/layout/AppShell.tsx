@@ -11,6 +11,7 @@ import {
   Globe,
   Headphones,
   Home,
+  LogIn,
   Menu,
   Mic,
   ShieldCheck,
@@ -238,6 +239,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                 )}
               </div>
+
+              <Link
+                href="/login"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-3 text-xs sm:text-sm font-semibold text-[#153F18] hover:bg-[#EBF3EB]"
+              >
+                <LogIn className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                <span className="hidden sm:inline">Login</span>
+              </Link>
 
               <button
                 type="button"
