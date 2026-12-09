@@ -17,6 +17,7 @@ export function getFirebaseClient(): {
   auth: Auth | null;
   database: Database | null;
   initError: string | null;
+  dbUrlWarning: string | null;
 } {
   if (typeof window === "undefined" || !isFirebaseClientConfigured()) {
     return {
@@ -25,8 +26,15 @@ export function getFirebaseClient(): {
       auth: null,
       database: null,
       initError: null,
+      dbUrlWarning: null,
     };
   }
+
+  const config = getFirebaseClientConfig();
+  const dbUrlWarning =
+    config.rawDatabaseUrl && !config.databaseURL
+      ? `NEXT_PUBLIC_FIREBASE_DATABASE_URL ("${config.rawDatabaseUrl}") is not a root RTDB URL. Set it in Vercel to https://${config.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`
+      : null;
 
   if (cachedInitError) {
     return {
@@ -35,29 +43,45 @@ export function getFirebaseClient(): {
       auth: null,
       database: null,
       initError: cachedInitError,
+      dbUrlWarning,
     };
   }
 
   if (!cachedApp) {
     try {
-      const config = getFirebaseClientConfig();
-      cachedApp = getApps().length > 0 ? getApp() : initializeApp(config);
+      cachedApp =
+        getApps().length > 0
+          ? getApp()
+          : initializeApp({
+              apiKey: config.apiKey,
+              authDomain: config.authDomain,
+              projectId: config.projectId,
+              storageBucket: config.storageBucket || undefined,
+              messagingSenderId: config.messagingSenderId || undefined,
+              appId: config.appId || undefined,
+              measurementId: config.measurementId || undefined,
+              ...(config.databaseURL ? { databaseURL: config.databaseURL } : {}),
+            });
       cachedAuth = getAuth(cachedApp);
-      try {
-        cachedDb = getDatabase(cachedApp, config.databaseURL);
-      } catch {
-        // Allow Auth to work even if RTDB URL is misconfigured
-        cachedDb = null;
+      if (config.databaseURL) {
+        try {
+          cachedDb = getDatabase(cachedApp, config.databaseURL);
+        } catch {
+          cachedDb = null;
+        }
       }
     } catch (err) {
       cachedInitError =
-        err instanceof Error ? err.message : "Firebase client initialization failed.";
+        err instanceof Error
+          ? err.message
+          : "Firebase client initialization failed.";
       return {
         configured: false,
         app: null,
         auth: null,
         database: null,
         initError: cachedInitError,
+        dbUrlWarning,
       };
     }
   }
@@ -68,6 +92,7 @@ export function getFirebaseClient(): {
     auth: cachedAuth,
     database: cachedDb,
     initError: null,
+    dbUrlWarning,
   };
 }
 
@@ -83,6 +108,6 @@ export async function initFirebaseAnalyticsIfSupported(): Promise<void> {
       analyticsInitialized = true;
     }
   } catch {
-    // Analytics optional; ignore if blocked
+    // Analytics optional
   }
 }

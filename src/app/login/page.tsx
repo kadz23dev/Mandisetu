@@ -54,6 +54,9 @@ export default function LoginPage() {
   useEffect(() => {
     const fb = getFirebaseClient();
     setClientReady(fb.configured);
+    if (fb.dbUrlWarning) {
+      setErrorMsg(fb.dbUrlWarning);
+    }
     if (fb.initError) {
       setErrorMsg(`Firebase configuration warning: ${fb.initError}`);
       return;

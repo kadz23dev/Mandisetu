@@ -2,6 +2,7 @@ import "server-only";
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getDatabase, type Database } from "firebase-admin/database";
+import { normalizeRtdbRootUrl } from "./config";
 
 let adminApp: App | null = null;
 let adminInitFailed = false;
@@ -15,7 +16,7 @@ export function isFirebaseAdminConfigured(): boolean {
     cleanEnv(process.env.FIREBASE_PROJECT_ID) &&
       cleanEnv(process.env.FIREBASE_CLIENT_EMAIL) &&
       cleanEnv(process.env.FIREBASE_PRIVATE_KEY) &&
-      cleanEnv(process.env.FIREBASE_DATABASE_URL).startsWith("https://")
+      normalizeRtdbRootUrl(process.env.FIREBASE_DATABASE_URL)
   );
 }
 
@@ -29,6 +30,7 @@ export function getFirebaseAdmin(): {
   }
 
   try {
+    const dbUrl = normalizeRtdbRootUrl(process.env.FIREBASE_DATABASE_URL);
     if (!adminApp) {
       const existing = getApps();
       if (existing.length > 0 && existing[0]) {
@@ -44,7 +46,7 @@ export function getFirebaseAdmin(): {
             clientEmail: cleanEnv(process.env.FIREBASE_CLIENT_EMAIL),
             privateKey,
           }),
-          databaseURL: cleanEnv(process.env.FIREBASE_DATABASE_URL),
+          databaseURL: dbUrl,
         });
       }
     }
