@@ -24,7 +24,7 @@ interface LotWithReadiness {
 }
 
 export default function FpoCollectivePage() {
-  const { t, actor, switchDemoRole } = useAppContext();
+  const { t, actor, firebaseConfigured, switchDemoRole } = useAppContext();
   const [lots, setLots] = useState<LotWithReadiness[]>([]);
   const [pledges, setPledges] = useState<FarmerPledge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,6 +44,10 @@ export default function FpoCollectivePage() {
   const [qualityAck, setQualityAck] = useState(true);
 
   const loadWorkspace = useCallback(async () => {
+    if (firebaseConfigured && !actor) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -64,11 +68,11 @@ export default function FpoCollectivePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [firebaseConfigured, actor]);
 
   useEffect(() => {
     void loadWorkspace();
-  }, [loadWorkspace, actor?.role]);
+  }, [loadWorkspace]);
 
   const handleCreatePledge = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -8,7 +8,7 @@ import { SpeakAloudButton, VoiceMicButton } from "@/components/voice/VoiceSuppor
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
 export default function AdvisorPage() {
-  const { locale, t } = useAppContext();
+  const { locale, t, actor, firebaseConfigured } = useAppContext();
   const [commodityId, setCommodityId] = useState("onion");
   const [quantity, setQuantity] = useState(12);
   const [question, setQuestion] = useState("");
@@ -22,6 +22,9 @@ export default function AdvisorPage() {
   } | null>(null);
 
   const fetchExplanation = useCallback(async () => {
+    if (firebaseConfigured && !actor) {
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -52,7 +55,7 @@ export default function AdvisorPage() {
     } finally {
       setLoading(false);
     }
-  }, [locale, commodityId, quantity, question]);
+  }, [locale, commodityId, quantity, question, firebaseConfigured, actor]);
 
   useEffect(() => {
     void fetchExplanation();

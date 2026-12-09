@@ -2,6 +2,10 @@
 
 > **Don't chase the highest mandi price. Compare the highest realistic net payout.**
 
+- **Public Production URL:** https://mandisetu-beta.vercel.app/
+- **Main Branch Vercel URL:** https://mandisetu-git-main-shivendra23.vercel.app/ *(Vercel Deployment Protection / SSO may apply to branch URLs unless disabled in Vercel Project Settings)*
+- **GitHub Repository:** https://github.com/shivendrabhapkar/Mandisetu
+
 **MandiSetu** is an AI-powered agricultural market intelligence and collective-selling platform built for **PromptWars × HackAegis (PS 2: Transparent Markets & Collective Selling for Farmers)**. It helps farmers and Farmer Producer Organizations (FPOs) compare markets by **estimated net realisation after costs**, assemble **commercially compatible bulk lots**, evaluate **explicitly reviewed buyers**, track **end-to-end order & settlement lifecycles**, and understand trade-offs in **11 Indian languages with voice recognition and voice typing**.
 
 ---

@@ -15,7 +15,7 @@ import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
 export default function OrdersPage() {
-  const { t, actor, switchDemoRole } = useAppContext();
+  const { t, actor, firebaseConfigured, switchDemoRole } = useAppContext();
   const [orders, setOrders] = useState<SalesOrder[]>([]);
   const [events, setEvents] = useState<OrderEvent[]>([]);
   const [weighments, setWeighments] = useState<WeighmentRecord[]>([]);
@@ -29,6 +29,9 @@ export default function OrdersPage() {
   const [paymentRef, setPaymentRef] = useState("DEMO-UTR-9910");
 
   const loadOrders = useCallback(async () => {
+    if (firebaseConfigured && !actor) {
+      return;
+    }
     setError(null);
     const res = await fetch("/api/fpo/orders", { cache: "no-store" });
     if (res.ok) {
@@ -43,11 +46,11 @@ export default function OrdersPage() {
       setWeighments(data.weighments);
       setSettlements(data.settlements);
     }
-  }, []);
+  }, [firebaseConfigured, actor]);
 
   useEffect(() => {
     void loadOrders();
-  }, [loadOrders, actor?.role]);
+  }, [loadOrders]);
 
   const handleAdvanceStatus = async (orderId: string, toStatus: OrderStatus) => {
     setError(null);

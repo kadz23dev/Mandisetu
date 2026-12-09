@@ -6,7 +6,7 @@
 
 .auth-overlay-left,
 .auth-overlay-right {
-  transition: transform 600ms cubic-bezier(0.65, 0, 0.35, 1),
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 450ms ease;
   will-change: transform, opacity;
 }
@@ -62,8 +62,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    transition: transform 600ms cubic-bezier(0.65, 0, 0.35, 1),
-      opacity 450ms ease;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 380ms ease;
     will-change: transform, opacity;
   }
 
@@ -76,6 +76,8 @@
     opacity: 1;
     z-index: 20;
     pointer-events: auto;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 360ms ease 140ms;
   }
 
   .auth-stage.is-signup .auth-panel-signin {
@@ -83,6 +85,8 @@
     opacity: 0;
     z-index: 10;
     pointer-events: none;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms ease;
   }
 
   .auth-panel-signup {
@@ -90,6 +94,8 @@
     opacity: 0;
     z-index: 10;
     pointer-events: none;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms ease;
   }
 
   .auth-stage.is-signup .auth-panel-signup {
@@ -97,6 +103,8 @@
     opacity: 1;
     z-index: 20;
     pointer-events: auto;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 360ms ease 140ms;
   }
 
   .auth-overlay-container {
@@ -108,7 +116,7 @@
     overflow: hidden;
     z-index: 30;
     transform: translate3d(0, 0, 0);
-    transition: transform 600ms cubic-bezier(0.65, 0, 0.35, 1);
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
 
@@ -124,7 +132,7 @@
     display: flex;
     color: #ffffff;
     transform: translate3d(0, 0, 0);
-    transition: transform 600ms cubic-bezier(0.65, 0, 0.35, 1);
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
 

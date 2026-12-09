@@ -30,7 +30,7 @@ function reviewBadgeStyle(status: BuyerReviewStatus): string {
 }
 
 export default function BuyersPage() {
-  const { t, actor, switchDemoRole } = useAppContext();
+  const { t, actor, firebaseConfigured, switchDemoRole } = useAppContext();
   const [profiles, setProfiles] = useState<BuyerProfile[]>([]);
   const [requirements, setRequirements] = useState<BuyerRequirement[]>([]);
   const [offers, setOffers] = useState<BuyerOffer[]>([]);
@@ -56,6 +56,9 @@ export default function BuyersPage() {
   const [offerPayment, setOfferPayment] = useState("48h NEFT after weighbridge slip");
 
   const loadData = useCallback(async () => {
+    if (firebaseConfigured && !actor) {
+      return;
+    }
     setError(null);
     const [bRes, lRes] = await Promise.all([
       fetch("/api/buyer/marketplace", { cache: "no-store" }),
@@ -77,11 +80,11 @@ export default function BuyersPage() {
       const ld = (await lRes.json()) as { lots: Array<{ lot: CollectiveLot }> };
       setLots(ld.lots.map((x) => x.lot));
     }
-  }, []);
+  }, [firebaseConfigured, actor]);
 
   useEffect(() => {
     void loadData();
-  }, [loadData, actor?.role]);
+  }, [loadData]);
 
   const handleSubmitOffer = async (e: React.FormEvent) => {
     e.preventDefault();
