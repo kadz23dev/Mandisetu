@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   updateProfile,
   type User,
 } from "firebase/auth";
@@ -109,6 +111,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
 
   const isSignUp = view === "signup";
 
@@ -163,14 +166,53 @@ export default function LoginPage() {
       };
     }
     void initFirebaseAnalyticsIfSupported();
-    const unsub = onAuthStateChanged(fb.auth, (user) => {
+    const auth = fb.auth;
+    void (async () => {
+      try {
+        const redirectRes = await getRedirectResult(auth);
+        if (redirectRes?.user && active) {
+          const savedRole = sessionStorage.getItem("mandisetu_pending_role");
+          sessionStorage.removeItem("mandisetu_pending_role");
+          const resolvedRole: SelectableRole =
+            savedRole === "fpo_manager" || savedRole === "buyer"
+              ? savedRole
+              : "farmer";
+          const idToken = await redirectRes.user.getIdToken();
+          const res = await fetch("/api/auth/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "firebase",
+              idToken,
+              role: resolvedRole,
+              displayName: redirectRes.user.displayName || undefined,
+              district,
+              preferredLocale: locale,
+            }),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { actor?: { role?: UserRole } | null };
+            await refreshSession();
+            router.push(getRoleLandingRoute(data.actor?.role ?? resolvedRole));
+          }
+        }
+      } catch (err) {
+        if (active) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Google redirect sign-in failed."
+          );
+        }
+      }
+    })();
+
+    const unsub = onAuthStateChanged(auth, (user) => {
       setFbUser(user);
     });
     return () => {
       active = false;
       unsub();
     };
-  }, []);
+  }, [locale, refreshSession, router]);
 
   const finishLoginAndRedirect = async (
     user: User,
@@ -277,14 +319,36 @@ export default function LoginPage() {
     }
   };
 
+  const handleGoogleRedirectSignIn = async () => {
+    setErrorMsg(null);
+    setStatusMsg("Redirecting to Google sign-in...");
+    setShowRedirectFallback(false);
+    const fb = getFirebaseClient();
+    if (!fb.configured || !fb.auth) return;
+    setBusy(true);
+    try {
+      sessionStorage.setItem("mandisetu_pending_role", selectedRole);
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      await signInWithRedirect(fb.auth, provider);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Google Redirect Sign-In failed."
+      );
+      setBusy(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
     setStatusMsg(null);
+    setShowRedirectFallback(false);
     const fb = getFirebaseClient();
     if (!fb.configured || !fb.auth) return;
     setBusy(true);
     try {
       const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
       const cred = await signInWithPopup(fb.auth, provider);
       await finishLoginAndRedirect(
         cred.user,
@@ -292,9 +356,27 @@ export default function LoginPage() {
         selectedRole
       );
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Google Sign-In failed."
-      );
+      const msg = err instanceof Error ? err.message : "Google Sign-In failed.";
+      if (
+        msg.includes("auth/popup-blocked") ||
+        msg.includes("auth/operation-not-supported-in-this-environment") ||
+        msg.includes("auth/cancelled-popup-request")
+      ) {
+        await handleGoogleRedirectSignIn();
+        return;
+      }
+      if (msg.includes("auth/popup-closed-by-user")) {
+        setShowRedirectFallback(true);
+        setErrorMsg(
+          "Google sign-in popup was closed before finishing. Try again or use full-page Google Redirect below."
+        );
+      } else if (msg.includes("auth/unauthorized-domain")) {
+        setErrorMsg(
+          "This domain is not authorized in Firebase Authentication. Add this domain under Firebase Console → Authentication → Settings → Authorized domains."
+        );
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -428,10 +510,21 @@ export default function LoginPage() {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-4 flex w-full items-center gap-2 rounded-2xl border border-red-300 bg-red-50 p-3.5 text-sm text-red-900"
+            className="mb-4 flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 p-3.5 text-sm text-red-900"
           >
-            <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{errorMsg}</span>
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+            {showRedirectFallback && (
+              <button
+                type="button"
+                onClick={() => void handleGoogleRedirectSignIn()}
+                className="min-h-[36px] rounded-xl bg-[#1B5E20] px-3 text-xs font-bold text-white hover:bg-[#144718]"
+              >
+                Use Google Redirect →
+              </button>
+            )}
           </div>
         )}
 
