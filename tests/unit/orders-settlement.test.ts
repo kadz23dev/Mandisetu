@@ -93,4 +93,62 @@ describe("Settlement reconciliation", () => {
     expect(summary.entries[1]?.netPayablePaise).toBe(4554000); // 60% share = ₹45,540
     expect(summary.entries[0]?.isInformationalOnly).toBe(true);
   });
+
+  it("preserves exact paise sum via Hamilton remainder rounding across 3 uneven farmer weights", () => {
+    const weighments: WeighmentRecord[] = [
+      {
+        id: "w1",
+        salesOrderId: "ord-2",
+        pledgeId: "p1",
+        farmerUserId: "f1",
+        farmerAlias: "Farmer 1",
+        grossQuantityQuintal: 7,
+        tareQuantityQuintal: 0,
+        netQuantityQuintal: 7,
+        gradeResult: "Grade A",
+        recordedBy: "fpo-1",
+        recordedAt: "2026-12-09T11:00:00Z",
+      },
+      {
+        id: "w2",
+        salesOrderId: "ord-2",
+        pledgeId: "p2",
+        farmerUserId: "f2",
+        farmerAlias: "Farmer 2",
+        grossQuantityQuintal: 11,
+        tareQuantityQuintal: 0,
+        netQuantityQuintal: 11,
+        gradeResult: "Grade A",
+        recordedBy: "fpo-1",
+        recordedAt: "2026-12-09T11:05:00Z",
+      },
+      {
+        id: "w3",
+        salesOrderId: "ord-2",
+        pledgeId: "p3",
+        farmerUserId: "f3",
+        farmerAlias: "Farmer 3",
+        grossQuantityQuintal: 13,
+        tareQuantityQuintal: 0,
+        netQuantityQuintal: 13,
+        gradeResult: "Grade A",
+        recordedBy: "fpo-1",
+        recordedAt: "2026-12-09T11:10:00Z",
+      },
+    ];
+
+    const summary = reconcileOrderSettlement({
+      salesOrderId: "ord-2",
+      acceptedPricePerQuintalPaise: 251300,
+      weighments,
+      pooledCostsPaise: 100001, // Odd paise remainder test
+      buyerDeductions: [{ label: "Grading", amountPaise: 33333 }],
+      recordedBy: "fpo-1",
+      recordedAt: "2026-12-09T12:00:00Z",
+      paymentStatus: "recorded_partial",
+    });
+
+    const allocatedNetSum = summary.entries.reduce((s, e) => s + e.netPayablePaise, 0);
+    expect(allocatedNetSum).toBe(summary.totalNetPayablePaise);
+  });
 });

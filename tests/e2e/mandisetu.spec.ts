@@ -156,4 +156,20 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
       .click();
     await expect(stage).not.toHaveClass(/is-signup/);
   });
+
+  test("supports keyboard Tab navigation across primary controls on /markets and /netback", async ({
+    page,
+  }) => {
+    await page.goto("/markets");
+    await page.waitForLoadState("networkidle");
+    await page.keyboard.press("Tab");
+    const firstFocusedTag = await page.evaluate(() => document.activeElement?.tagName ?? "");
+    expect(["A", "BUTTON", "SELECT", "INPUT"]).toContain(firstFocusedTag);
+
+    await page.goto("/netback");
+    await page.waitForLoadState("networkidle");
+    await page.keyboard.press("Tab");
+    const netbackFocusedTag = await page.evaluate(() => document.activeElement?.tagName ?? "");
+    expect(["A", "BUTTON", "SELECT", "INPUT"]).toContain(netbackFocusedTag);
+  });
 });
