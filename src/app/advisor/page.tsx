@@ -16,46 +16,55 @@ export default function AdvisorPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     explanation: GeminiStructuredResponse;
+    intentCategory?: string;
     provider: string;
     modelUsed: string;
     disclaimer: string;
   } | null>(null);
 
-  const fetchExplanation = useCallback(async () => {
-    if (firebaseConfigured && !actor) {
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/assistant/explain", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          locale,
-          commodityId,
-          quantity,
-          unit: "quintal",
-          userQuestion: question || undefined,
-        }),
-      });
-      if (!res.ok) {
-        const errBody = (await res.json()) as { error?: { message?: string } };
-        throw new Error(errBody.error?.message ?? "Failed to generate advice.");
+  const fetchExplanation = useCallback(
+    async (overrideQuestion?: string) => {
+      if (firebaseConfigured && !actor) {
+        return;
       }
-      const data = (await res.json()) as {
-        explanation: GeminiStructuredResponse;
-        provider: string;
-        modelUsed: string;
-        disclaimer: string;
-      };
-      setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Advisor unavailable.");
-    } finally {
-      setLoading(false);
-    }
-  }, [locale, commodityId, quantity, question, firebaseConfigured, actor]);
+      setLoading(true);
+      setError(null);
+      const qToSend =
+        overrideQuestion !== undefined ? overrideQuestion : question;
+      try {
+        const res = await fetch("/api/assistant/explain", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            locale,
+            commodityId,
+            quantity,
+            unit: "quintal",
+            userQuestion: qToSend.trim() || undefined,
+          }),
+        });
+        if (!res.ok) {
+          const errBody = (await res.json()) as { error?: { message?: string } };
+          throw new Error(errBody.error?.message ?? "Failed to generate advice.");
+        }
+        const data = (await res.json()) as {
+          explanation: GeminiStructuredResponse;
+          intentCategory?: string;
+          provider: string;
+          modelUsed: string;
+          disclaimer: string;
+        };
+        setResult(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Advisor unavailable.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    // Intentionally omit `question` so typing does not fire an API call on every keystroke
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, commodityId, quantity, firebaseConfigured, actor]
+  );
 
   useEffect(() => {
     void fetchExplanation();
@@ -138,6 +147,27 @@ export default function AdvisorPage() {
             </div>
           </div>
         </div>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {[
+            "Which mandi gives me the highest net payout for 12 quintals of onion?",
+            "Is my FPO collective lot ready for buyers?",
+            "Has my payment been processed?",
+            "मला कांदा कुठे विकल्यावर जास्त पैसे मिळतील?",
+            "आज की मंडी तुलना सरल हिंदी में समझाएं",
+          ].map((sampleQ) => (
+            <button
+              key={sampleQ}
+              type="button"
+              onClick={() => {
+                setQuestion(sampleQ);
+                void fetchExplanation(sampleQ);
+              }}
+              className="rounded-full border border-[#D8D3C4] bg-[#FAF8F3] px-3 py-1.5 text-xs font-medium text-[#153F18] hover:bg-[#EBF3EB]"
+            >
+              {sampleQ}
+            </button>
+          ))}
+        </div>
       </form>
 
       {error && (
@@ -159,16 +189,32 @@ export default function AdvisorPage() {
                 </h3>
               </div>
               <div className="flex items-center gap-2">
+                {(result.explanation.intentCategory || result.intentCategory) && (
+                  <span className="rounded-full border border-[#D8D3C4] bg-[#FAF8F3] px-2.5 py-1 text-[11px] font-bold text-[#4B574B]">
+                    {result.explanation.intentCategory ?? result.intentCategory}
+                  </span>
+                )}
                 <span className="rounded-full bg-[#EBF3EB] px-3 py-1 text-xs font-bold text-[#153F18]">
                   {result.provider === "gemini_api"
                     ? `Gemini (${result.modelUsed})`
                     : "Deterministic Fallback Explainer"}
                 </span>
                 <SpeakAloudButton
-                  text={`${result.explanation.headline}. ${result.explanation.whyBetter} ${result.explanation.whyHeadlineCanMislead} ${result.explanation.collectiveSellingAdvice}`}
+                  text={`${result.explanation.directAnswer ?? result.explanation.headline}. ${result.explanation.whyBetter}`}
                 />
               </div>
             </div>
+
+            {result.explanation.directAnswer && (
+              <div className="mt-4 rounded-2xl border border-[#1B5E20]/20 bg-[#F7FAF7] p-4">
+                <h4 className="text-xs font-bold uppercase tracking-wide text-[#153F18]">
+                  Direct Answer
+                </h4>
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-[#182218]">
+                  {result.explanation.directAnswer}
+                </p>
+              </div>
+            )}
 
             <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="rounded-2xl bg-[#F7FAF7] border border-[#DCE5DC] p-4">
@@ -205,6 +251,17 @@ export default function AdvisorPage() {
                 </p>
               </div>
             </div>
+
+            {result.explanation.nextSteps && result.explanation.nextSteps.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-[#DCE5DC] bg-[#F7FAF7] p-4 text-xs text-[#153F18]">
+                <p className="font-bold uppercase">Practical Next Steps</p>
+                <ul className="mt-1.5 list-disc pl-4 space-y-1">
+                  {result.explanation.nextSteps.map((st, idx) => (
+                    <li key={idx}>{st}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-2">
               <div className="flex items-start gap-2">

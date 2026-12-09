@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { GeminiExplainRequestSchema } from "@/domain/gemini-schema";
+import {
+  classifyAdvisorQuery,
+  GeminiExplainRequestSchema,
+} from "@/domain/gemini-schema";
 import { rankSellingOptions } from "@/domain/netback";
 import { generateGroundedAdvice } from "@/lib/ai/gemini";
 import { getMarketPricesWithFreshness } from "@/lib/market-data/adapter";
@@ -13,6 +16,8 @@ import {
 import {
   listBuyersAndRequirements,
   listCollectiveLotsWithReadiness,
+  listFarmerPledges,
+  listOrdersWorkspace,
 } from "@/lib/store/repository";
 import { buildDefaultSellingOptionsForCommodity } from "@/lib/store/seed-data";
 
@@ -40,11 +45,15 @@ export async function POST(request: Request) {
   const parsed = await parseJsonBody(request, GeminiExplainRequestSchema);
   if (!parsed.ok) return parsed.response;
 
-  const [feed, lotsData, buyerData] = await Promise.all([
+  const [feed, lotsData, buyerData, pledges, ordersData] = await Promise.all([
     getMarketPricesWithFreshness({ commodityId: parsed.data.commodityId }),
     listCollectiveLotsWithReadiness(actor),
-    listBuyersAndRequirements(),
+    listBuyersAndRequirements(actor),
+    listFarmerPledges(actor),
+    listOrdersWorkspace(actor),
   ]);
+
+  const intentCategory = classifyAdvisorQuery(parsed.data.userQuestion);
 
   const options = buildDefaultSellingOptionsForCommodity(
     parsed.data.commodityId,
@@ -66,25 +75,34 @@ export async function POST(request: Request) {
 
   const relevantOffers = targetLotEntry
     ? buyerData.offers.filter((o) => o.lotId === targetLotEntry.lot.id)
-    : [];
+    : buyerData.offers;
 
   const advice = await generateGroundedAdvice({
     locale: parsed.data.locale,
+    actorRole: actor.role,
+    intentCategory,
     commodityId: parsed.data.commodityId,
     quantity: parsed.data.quantity,
     unit: parsed.data.unit,
+    marketRecords: feed.records,
     rankedOptions,
     lot: targetLotEntry?.lot,
     lotReadiness: targetLotEntry?.readiness,
     offers: relevantOffers,
+    pledges,
+    orders: ordersData.orders,
+    settlements: ordersData.settlements,
     userQuestion: parsed.data.userQuestion,
   });
 
   return NextResponse.json({
     ...advice,
+    intentCategory,
     deterministicSnapshot: {
       bestOption: rankedOptions[0] ?? null,
       lotReadiness: targetLotEntry?.readiness ?? null,
+      ordersCount: ordersData.orders.length,
+      pledgesCount: pledges.length,
     },
   });
 }

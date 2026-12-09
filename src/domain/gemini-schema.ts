@@ -11,7 +11,62 @@ export const GeminiExplainRequestSchema = z.object({
   lotId: z.string().max(80).optional(),
 });
 
+export const QUERY_INTENT_CATEGORIES = [
+  "MARKET_PRICE",
+  "MARKET_COMPARISON",
+  "NETBACK_CALCULATION",
+  "SELLING_RECOMMENDATION",
+  "FPO_COLLECTIVE_SELLING",
+  "LOT_READINESS",
+  "BUYER_OFFERS",
+  "ORDER_TRACKING",
+  "AGRICULTURAL_GUIDANCE",
+  "GENERAL_QUESTION",
+] as const;
+
+export type QueryIntentCategory = (typeof QUERY_INTENT_CATEGORIES)[number];
+
+/**
+ * Classifies a farmer/FPO/buyer question across English, Hindi, and Marathi
+ * into a deterministic routing category in O(1) time.
+ */
+export function classifyAdvisorQuery(question?: string): QueryIntentCategory {
+  const q = (question ?? "").trim().toLowerCase();
+  if (!q) return "SELLING_RECOMMENDATION";
+
+  if (/(deduction|netback|net payout|transport|commission|cost|वजावट|खर्च|कटौती|शुद्ध|निव्वळ)/i.test(q)) {
+    return "NETBACK_CALCULATION";
+  }
+  if (/(payment|processed|settled|settlement|weighment|order|dispatch|delivered|approved|पेमेंट|भुगतान|पैसे आले|निकाल|वजन|ऑर्डर|मंजूर)/i.test(q)) {
+    return "ORDER_TRACKING";
+  }
+  if (/(ready|readiness|shortfall|more produce|complete the lot|कितना और|तयार|शिल्लक|कमी|लॉट पूर्ण)/i.test(q)) {
+    return "LOT_READINESS";
+  }
+  if (/(collective|fpo|pool|सामूहिक|समूह|एफपीओ)/i.test(q)) {
+    return "FPO_COLLECTIVE_SELLING";
+  }
+  if (/(buyer|offer|bid|खरेदीदार|खरीदार|बोली|ऑफर)/i.test(q)) {
+    return "BUYER_OFFERS";
+  }
+  if (/(compare|comparison|better than|vs|versus|तुलना|जास्त पैसे|अधिक)/i.test(q)) {
+    return "MARKET_COMPARISON";
+  }
+  if (/(which mandi|where.*sell|कुठे विक|कहाँ बेच|recommend|सल्ला|सलाह)/i.test(q)) {
+    return "SELLING_RECOMMENDATION";
+  }
+  if (/(price|rate|mandi|भाव|दर|किंमत)/i.test(q)) {
+    return "MARKET_PRICE";
+  }
+  if (/(pest|soil|fertilizer|irrigation|harvest|moisture|storage|cure|रोग|खत|पाणी|सिंचाई|साठवण|कीड|फसल|पीक)/i.test(q)) {
+    return "AGRICULTURAL_GUIDANCE";
+  }
+  return "GENERAL_QUESTION";
+}
+
 export const GeminiStructuredResponseSchema = z.object({
+  intentCategory: z.enum(QUERY_INTENT_CATEGORIES).optional(),
+  directAnswer: z.string().min(10).max(1600).optional(),
   headline: z.string().min(5).max(200),
   recommendedOptionLabel: z.string().min(2).max(120),
   whyBetter: z.string().min(10).max(600),
@@ -19,6 +74,7 @@ export const GeminiStructuredResponseSchema = z.object({
   costImpactSummary: z.string().min(5).max(500),
   collectiveSellingAdvice: z.string().min(5).max(500),
   lotReadinessReason: z.string().min(5).max(400),
+  nextSteps: z.array(z.string().max(240)).max(5).optional(),
   missingInformation: z.array(z.string().max(200)).max(6),
   limitationsDisclaimer: z.string().min(10).max(400),
   citedRecordIds: z.array(z.string().max(100)).max(20),
@@ -56,6 +112,7 @@ export function validateGeminiResponse(
   }
 
   const combinedText = [
+    parsed.data.directAnswer ?? "",
     parsed.data.headline,
     parsed.data.whyBetter,
     parsed.data.whyHeadlineCanMislead,
