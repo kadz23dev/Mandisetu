@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -70,7 +69,6 @@ function getRoleLandingRoute(role: UserRole): string {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const {
     locale,
     setLocale,
@@ -124,7 +122,11 @@ export default function LoginPage() {
             savedRole === "fpo_manager" || savedRole === "buyer"
               ? savedRole
               : "farmer";
-          const idToken = await redirectRes.user.getIdToken();
+          const idToken = await redirectRes.user.getIdToken(true);
+          const currentLocale =
+            typeof document !== "undefined" && document.documentElement.lang
+              ? document.documentElement.lang
+              : "mr";
           const res = await fetch("/api/auth/session", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -134,13 +136,16 @@ export default function LoginPage() {
               role: resolvedRole,
               displayName: redirectRes.user.displayName || undefined,
               district,
-              preferredLocale: locale,
+              preferredLocale: currentLocale,
             }),
           });
           if (res.ok) {
             const data = (await res.json()) as { actor?: { role?: UserRole } | null };
             await refreshSession();
-            router.push(getRoleLandingRoute(data.actor?.role ?? resolvedRole));
+            window.location.assign(getRoleLandingRoute(data.actor?.role ?? resolvedRole));
+          } else {
+            const err = (await res.json()) as { error?: { message?: string } };
+            setErrorMsg(err.error?.message ?? "Failed to create server session.");
           }
         }
       } catch (err) {
@@ -159,7 +164,7 @@ export default function LoginPage() {
       active = false;
       unsub();
     };
-  }, [locale, refreshSession, router]);
+  }, [refreshSession]);
 
   const finishLoginAndRedirect = async (
     user: User,
@@ -167,37 +172,38 @@ export default function LoginPage() {
     chosenRole: SelectableRole
   ) => {
     let landingRole: UserRole = chosenRole;
+    const idToken = await user.getIdToken(true);
+    const res = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "firebase",
+        idToken,
+        role: chosenRole,
+        displayName: chosenName || user.displayName || undefined,
+        district: district.trim() || "Pune",
+        preferredLocale: locale,
+      }),
+    });
 
-    if (firebaseConfigured) {
-      const idToken = await user.getIdToken();
-      const res = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "firebase",
-          idToken,
-          role: chosenRole,
-          displayName: chosenName || user.displayName || undefined,
-          district: district.trim() || "Pune",
-          preferredLocale: locale,
-        }),
-      });
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: { message?: string } };
-        throw new Error(
-          err.error?.message ?? "Failed to verify session with server."
-        );
-      }
+    if (res.ok) {
       const data = (await res.json()) as { actor?: { role?: UserRole } | null };
       if (data.actor?.role) {
         landingRole = data.actor.role;
       }
       await refreshSession();
-    } else {
-      await switchDemoRole(chosenRole);
+      window.location.assign(getRoleLandingRoute(landingRole));
+      return;
     }
 
-    router.push(getRoleLandingRoute(landingRole));
+    const err = (await res.json()) as { error?: { code?: string; message?: string } };
+    if (res.status === 400 && !firebaseConfigured) {
+      await switchDemoRole(chosenRole);
+      window.location.assign(getRoleLandingRoute(chosenRole));
+      return;
+    }
+
+    throw new Error(err.error?.message ?? "Failed to verify session with server.");
   };
 
   const handleAuthSubmit = async (
@@ -216,7 +222,7 @@ export default function LoginPage() {
     const fb = getFirebaseClient();
     if (!fb.configured || !fb.auth) {
       await switchDemoRole(selectedRole);
-      router.push(getRoleLandingRoute(selectedRole));
+      window.location.assign(getRoleLandingRoute(selectedRole));
       return;
     }
 
@@ -356,7 +362,7 @@ export default function LoginPage() {
     setErrorMsg(null);
     try {
       await switchDemoRole(role);
-      router.push(getRoleLandingRoute(role));
+      window.location.assign(getRoleLandingRoute(role));
     } finally {
       setBusy(false);
     }
@@ -472,6 +478,42 @@ export default function LoginPage() {
                 Use Google Redirect →
               </button>
             )}
+          </div>
+        )}
+
+        {fbUser && (
+          <div
+            role="status"
+            className="mb-4 flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm text-emerald-950"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#1B5E20]" aria-hidden="true" />
+              <span>
+                Signed in as <strong>{fbUser.email || fbUser.displayName}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                setErrorMsg(null);
+                void finishLoginAndRedirect(
+                  fbUser,
+                  fbUser.displayName || fbUser.email || "Member",
+                  selectedRole
+                )
+                  .catch((err) => {
+                    setErrorMsg(
+                      err instanceof Error ? err.message : "Could not open workspace."
+                    );
+                  })
+                  .finally(() => setBusy(false));
+              }}
+              className="min-h-[38px] rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718] disabled:opacity-50"
+            >
+              {busy ? t.forms.loading : "Continue to Workspace →"}
+            </button>
           </div>
         )}
 
