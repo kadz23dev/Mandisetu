@@ -59,6 +59,19 @@ export async function GET(request: Request) {
   });
 }
 
+function extractFirebaseErrorInfo(err: unknown): {
+  code: string;
+  message: string;
+} {
+  const code =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: unknown }).code)
+      : "unknown_error";
+  const message =
+    err instanceof Error ? err.message : "Unexpected Firebase error";
+  return { code, message };
+}
+
 export async function POST(request: Request) {
   if (!verifySameOriginIfPresent(request)) {
     return apiError(403, "FORBIDDEN", "Cross-origin session mutation rejected.");
@@ -97,19 +110,39 @@ export async function POST(request: Request) {
       );
     }
 
+    // Stage 1: Verify Firebase ID token
+    let decoded;
     try {
-      const decoded = await admin.auth.verifyIdToken(parsed.data.idToken, true);
+      decoded = await admin.auth.verifyIdToken(parsed.data.idToken, true);
+    } catch (err) {
+      const info = extractFirebaseErrorInfo(err);
+      console.error("[auth/session]", { stage: "verify_id_token", code: info.code, message: info.message });
+      const isProjectMismatch =
+        info.code === "auth/argument-error" ||
+        info.message.toLowerCase().includes("aud") ||
+        info.message.toLowerCase().includes("project");
+      return apiError(
+        401,
+        "UNAUTHENTICATED",
+        isProjectMismatch
+          ? "Firebase project mismatch between client and server configuration."
+          : "Invalid, expired, or revoked Firebase ID token. Please sign in again."
+      );
+    }
+
+    // Stage 2: Load or idempotently create user profile in RTDB
+    let finalRole: UserRole;
+    let finalRequestedRole: UserRole;
+    let finalApprovalStatus: ApprovalStatus;
+    let finalName: string;
+    let finalFpoId: string | undefined;
+    let finalBuyerOrgId: string | undefined;
+    let finalFpoApp: FpoApplicationDetails | undefined;
+    let finalBuyerApp: BuyerApplicationDetails | undefined;
+
+    try {
       const userRef = admin.db.ref(`users/${decoded.uid}`);
       const existingSnap = await userRef.get();
-
-      let finalRole: UserRole;
-      let finalRequestedRole: UserRole;
-      let finalApprovalStatus: ApprovalStatus;
-      let finalName: string;
-      let finalFpoId: string | undefined;
-      let finalBuyerOrgId: string | undefined;
-      let finalFpoApp: FpoApplicationDetails | undefined;
-      let finalBuyerApp: BuyerApplicationDetails | undefined;
 
       if (!existingSnap.exists()) {
         // Initial non-admin registration: never grant shared FPO or Buyer orgs automatically.
@@ -128,6 +161,9 @@ export async function POST(request: Request) {
               : "active";
 
         if (requestedRole === "fpo_manager") {
+          const cleanRegNo = parsed.data.fpoApplication?.registrationNumber
+            ? sanitizeUserText(parsed.data.fpoApplication.registrationNumber, 80)
+            : "";
           finalFpoApp = {
             orgName: sanitizeUserText(
               parsed.data.fpoApplication?.orgName || `${finalName} FPO`,
@@ -137,12 +173,16 @@ export async function POST(request: Request) {
               parsed.data.fpoApplication?.district || parsed.data.district || "Pune",
               80
             ),
-            registrationNumber: parsed.data.fpoApplication?.registrationNumber
-              ? sanitizeUserText(parsed.data.fpoApplication.registrationNumber, 80)
-              : undefined,
+            ...(cleanRegNo ? { registrationNumber: cleanRegNo } : {}),
           };
         }
         if (requestedRole === "buyer") {
+          const cleanLicNo = parsed.data.buyerApplication?.licenseNumber
+            ? sanitizeUserText(parsed.data.buyerApplication.licenseNumber, 80)
+            : "";
+          const cleanBizType = parsed.data.buyerApplication?.businessType
+            ? sanitizeUserText(parsed.data.buyerApplication.businessType, 60)
+            : "";
           finalBuyerApp = {
             businessName: sanitizeUserText(
               parsed.data.buyerApplication?.businessName || `${finalName} Traders`,
@@ -152,12 +192,8 @@ export async function POST(request: Request) {
               parsed.data.buyerApplication?.district || parsed.data.district || "Pune",
               80
             ),
-            licenseNumber: parsed.data.buyerApplication?.licenseNumber
-              ? sanitizeUserText(parsed.data.buyerApplication.licenseNumber, 80)
-              : undefined,
-            businessType: parsed.data.buyerApplication?.businessType
-              ? sanitizeUserText(parsed.data.buyerApplication.businessType, 60)
-              : undefined,
+            ...(cleanLicNo ? { licenseNumber: cleanLicNo } : {}),
+            ...(cleanBizType ? { businessType: cleanBizType } : {}),
           };
         }
 
@@ -207,37 +243,56 @@ export async function POST(request: Request) {
           });
         }
       }
+    } catch (err) {
+      const info = extractFirebaseErrorInfo(err);
+      console.error("[auth/session]", { stage: "rtdb_profile", code: info.code, message: info.message });
+      return apiError(
+        500,
+        "INTERNAL_ERROR",
+        "Unable to load or save your user profile in Firebase Realtime Database."
+      );
+    }
 
-      const expiresIn = 5 * 24 * 60 * 60 * 1000;
-      const sessionCookie = await admin.auth.createSessionCookie(
+    // Stage 3: Mint HttpOnly Firebase session cookie
+    const expiresIn = 5 * 24 * 60 * 60 * 1000;
+    let sessionCookie: string;
+    try {
+      sessionCookie = await admin.auth.createSessionCookie(
         parsed.data.idToken,
         { expiresIn }
       );
-      cookieStore.set(SESSION_COOKIE_NAME, sessionCookie, {
-        httpOnly: true,
-        secure: isProd,
-        sameSite: "lax",
-        path: "/",
-        maxAge: expiresIn / 1000,
-      });
-
-      const actor: AuthenticatedActor = {
-        uid: decoded.uid,
-        displayName: finalName,
-        role: finalRole,
-        requestedRole: finalRequestedRole,
-        approvalStatus: finalApprovalStatus,
-        fpoId: finalFpoId,
-        buyerOrgId: finalBuyerOrgId,
-        fpoApplication: finalFpoApp,
-        buyerApplication: finalBuyerApp,
-        isDemoSession: false,
-        authProvider: "firebase",
-      };
-      return NextResponse.json({ actor });
-    } catch {
-      return apiError(401, "UNAUTHENTICATED", "Invalid or expired Firebase ID token.");
+    } catch (err) {
+      const info = extractFirebaseErrorInfo(err);
+      console.error("[auth/session]", { stage: "create_session_cookie", code: info.code, message: info.message });
+      return apiError(
+        500,
+        "INTERNAL_ERROR",
+        "Firebase authentication succeeded, but establishing the server session cookie failed."
+      );
     }
+
+    cookieStore.set(SESSION_COOKIE_NAME, sessionCookie, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: "lax",
+      path: "/",
+      maxAge: expiresIn / 1000,
+    });
+
+    const actor: AuthenticatedActor = {
+      uid: decoded.uid,
+      displayName: finalName,
+      role: finalRole,
+      requestedRole: finalRequestedRole,
+      approvalStatus: finalApprovalStatus,
+      fpoId: finalFpoId,
+      buyerOrgId: finalBuyerOrgId,
+      fpoApplication: finalFpoApp,
+      buyerApplication: finalBuyerApp,
+      isDemoSession: false,
+      authProvider: "firebase",
+    };
+    return NextResponse.json({ actor });
   }
 
   // Demo sandbox switch — explicitly blocked if Firebase Admin is configured

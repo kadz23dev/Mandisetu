@@ -154,6 +154,7 @@ export default function LoginPage() {
             const data = (await res.json()) as {
               actor?: { role?: UserRole; approvalStatus?: ApprovalStatus } | null;
             };
+            setStatusMsg("Signed in! Opening your workspace...");
             await refreshSession();
             window.location.assign(
               getRoleLandingRoute(
@@ -162,12 +163,14 @@ export default function LoginPage() {
               )
             );
           } else {
+            setStatusMsg(null);
             const err = (await res.json()) as { error?: { message?: string } };
             setErrorMsg(err.error?.message ?? "Failed to create server session.");
           }
         }
       } catch (err) {
         if (active) {
+          setStatusMsg(null);
           setErrorMsg(
             err instanceof Error ? err.message : "Google redirect sign-in failed."
           );
@@ -229,6 +232,7 @@ export default function LoginPage() {
         landingRole = data.actor.role;
       }
       landingApproval = data.actor?.approvalStatus;
+      setStatusMsg("Signed in! Opening your workspace...");
       await refreshSession();
       window.location.assign(getRoleLandingRoute(landingRole, landingApproval));
       return;
@@ -241,6 +245,7 @@ export default function LoginPage() {
       return;
     }
 
+    setStatusMsg(null);
     throw new Error(err.error?.message ?? "Failed to verify session with server.");
   };
 
@@ -274,7 +279,7 @@ export default function LoginPage() {
         );
         const finalName = displayName.trim() || "MandiSetu Member";
         await updateProfile(cred.user, { displayName: finalName });
-        setStatusMsg("Account created! Signing you in...");
+        setStatusMsg("Account created! Verifying secure session...");
         await finishLoginAndRedirect(cred.user, finalName, selectedRole);
       } else {
         const cred = await signInWithEmailAndPassword(
@@ -282,7 +287,7 @@ export default function LoginPage() {
           email.trim(),
           password
         );
-        setStatusMsg("Signed in! Opening your workspace...");
+        setStatusMsg("Verifying secure session with server...");
         await finishLoginAndRedirect(
           cred.user,
           cred.user.displayName || displayName,
@@ -290,6 +295,7 @@ export default function LoginPage() {
         );
       }
     } catch (err) {
+      setStatusMsg(null);
       const msg = err instanceof Error ? err.message : "Authentication failed.";
       if (msg.includes("auth/email-already-in-use")) {
         setView("signin");

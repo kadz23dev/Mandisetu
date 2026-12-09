@@ -11,11 +11,25 @@ function cleanEnv(val: string | undefined): string {
   return (val ?? "").trim().replace(/^["']|["']$/g, "");
 }
 
+function normalizePrivateKey(raw: string | undefined): string {
+  return cleanEnv(raw).replace(/\\n/g, "\n");
+}
+
+export function getFirebaseProjectMismatch(): string | null {
+  const adminProj = cleanEnv(process.env.FIREBASE_PROJECT_ID);
+  const publicProj = cleanEnv(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID);
+  if (adminProj && publicProj && adminProj !== publicProj) {
+    return `FIREBASE_PROJECT_ID (${adminProj}) does not match NEXT_PUBLIC_FIREBASE_PROJECT_ID (${publicProj}).`;
+  }
+  return null;
+}
+
 export function isFirebaseAdminConfigured(): boolean {
+  const pk = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
   return Boolean(
     cleanEnv(process.env.FIREBASE_PROJECT_ID) &&
       cleanEnv(process.env.FIREBASE_CLIENT_EMAIL) &&
-      cleanEnv(process.env.FIREBASE_PRIVATE_KEY) &&
+      pk.includes("BEGIN PRIVATE KEY") &&
       normalizeRtdbRootUrl(process.env.FIREBASE_DATABASE_URL)
   );
 }
@@ -30,16 +44,17 @@ export function getFirebaseAdmin(): {
   }
 
   try {
+    const mismatch = getFirebaseProjectMismatch();
+    if (mismatch) {
+      console.error("[firebase-admin]", { stage: "project_check", message: mismatch });
+    }
     const dbUrl = normalizeRtdbRootUrl(process.env.FIREBASE_DATABASE_URL);
     if (!adminApp) {
       const existing = getApps();
       if (existing.length > 0 && existing[0]) {
         adminApp = existing[0];
       } else {
-        const privateKey = cleanEnv(process.env.FIREBASE_PRIVATE_KEY).replace(
-          /\\n/g,
-          "\n"
-        );
+        const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
         adminApp = initializeApp({
           credential: cert({
             projectId: cleanEnv(process.env.FIREBASE_PROJECT_ID),
@@ -56,8 +71,17 @@ export function getFirebaseAdmin(): {
       auth: getAuth(adminApp),
       db: getDatabase(adminApp),
     };
-  } catch {
+  } catch (err) {
     adminInitFailed = true;
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "init_error";
+    console.error("[firebase-admin]", {
+      stage: "initializeApp",
+      code,
+      message: err instanceof Error ? err.message : "Initialization failed",
+    });
     return { configured: false, auth: null, db: null };
   }
 }
