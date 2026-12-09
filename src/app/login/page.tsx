@@ -25,6 +25,7 @@ import {
   Wheat,
 } from "lucide-react";
 import type { ApprovalStatus, LocaleCode, UserRole } from "@/domain/types";
+import { MandiSetuLogo } from "@/components/brand/MandiSetuLogo";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import {
   getFirebaseClient,
@@ -447,19 +448,11 @@ export default function LoginPage() {
       {/* Compact Header (No unauthenticated Dashboard bypass) */}
       <header className="w-full px-4 py-4 sm:px-8">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1B5E20] text-white shadow-sm">
-              <Wheat className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="block text-lg font-extrabold text-[#153F18]">
-                {t.brandName}
-              </span>
-              <span className="block text-xs text-[#4B574B]">
-                {t.brandTagline}
-              </span>
-            </div>
-          </div>
+          <MandiSetuLogo
+            brandName={t.brandName}
+            brandTagline={t.brandTagline}
+            size="sm"
+          />
 
           <div className="flex items-center gap-2">
             <div className="relative flex items-center">

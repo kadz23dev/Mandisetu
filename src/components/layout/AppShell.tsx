@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import type { LocaleCode } from "@/domain/types";
 import { AuthRoleModal } from "@/components/auth/AuthRoleModal";
+import { MandiSetuLogo } from "@/components/brand/MandiSetuLogo";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 import { LANGUAGES } from "@/lib/i18n/translations";
 import { useRealtimeChannel } from "@/lib/realtime/useRealtimeUpdates";
@@ -121,29 +122,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col justify-between bg-white px-4 py-5 border-r border-[#E4DFD0]">
       <div>
-        {/* Brand Header matching reference screenshot */}
+        {/* Brand Header matching uploaded MandiSetu logo */}
         <Link
           href="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="flex items-center gap-3 rounded-xl px-2 py-1 focus-visible:outline-2"
+          className="flex items-center rounded-xl px-2 py-1 focus-visible:outline-2"
         >
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1B5E20] text-white shadow-sm">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-6 w-6 fill-current"
-              aria-hidden="true"
-            >
-              <path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66l.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8Z" />
-            </svg>
-          </div>
-          <div>
-            <span className="block text-xl font-extrabold tracking-tight text-[#153F18]">
-              {t.brandName}
-            </span>
-            <span className="block text-xs font-medium text-[#4B574B]">
-              {t.brandTagline}
-            </span>
-          </div>
+          <MandiSetuLogo
+            brandName={t.brandName}
+            brandTagline={t.brandTagline}
+          />
         </Link>
 
         {/* Primary Navigation */}
