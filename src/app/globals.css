@@ -15,7 +15,7 @@
 body {
   background-color: var(--bg-cream);
   color: var(--text-primary);
-  font-family: var(--font-sans), "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
 }
 
 /* High-visibility keyboard focus outline for accessibility */
