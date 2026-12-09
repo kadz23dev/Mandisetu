@@ -33,6 +33,10 @@ export interface SettlementSummary {
  * Reconciles actual weighments, quality/logistics deductions, and pooled FPO costs
  * into exact farmer-level integer-paise settlement entries using Hamilton proportional allocation.
  * Never overwrites estimates silently — actual weighment and deductions are recorded separately.
+ *
+ * Complexity:
+ * - Settlement distribution (`reconcileOrderSettlement`): O(W log W + D) time for Hamilton largest-remainder
+ *   sorting across W farmer weighments and D deductions; O(W + D) space. Exact paise sum invariant guaranteed.
  */
 export function reconcileOrderSettlement(
   input: SettlementReconciliationInput

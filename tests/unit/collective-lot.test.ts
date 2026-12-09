@@ -165,4 +165,26 @@ describe("Collective Lot Optimizer", () => {
     expect(readiness.shortfallQuintal).toBe(75);
     expect(readiness.compatiblePledges).toHaveLength(1);
   });
+
+  it("supports partial allocation and excludes released pledges cleanly", () => {
+    const partialPledge = makePledge({
+      id: "p-partial",
+      availableQuantity: 20,
+      allocatedQuantity: 8,
+    });
+    const partialCheck = validatePledgeAllocation(baseLot, partialPledge, 7, []);
+    expect(partialCheck.ok).toBe(true);
+    if (partialCheck.ok) {
+      expect(partialCheck.allocatedInPledgeUnit).toBe(7);
+    }
+
+    const releasedPledge = makePledge({
+      id: "p-released",
+      status: "released",
+      availableQuantity: 15,
+    });
+    const readiness = evaluateLotReadiness(baseLot, [partialPledge, releasedPledge], []);
+    expect(readiness.compatiblePledges.map((p) => p.pledge.id)).toContain("p-partial");
+    expect(readiness.excludedPledges.some((e) => e.pledge.id === "p-released")).toBe(true);
+  });
 });

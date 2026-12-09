@@ -177,4 +177,48 @@ describe("Netback Intelligence Engine", () => {
       rankSellingOptions({ quantity: 10, unit: "quintal", options: [badOption] })
     ).toThrow();
   });
+
+  it("handles negative net realisation and tonne unit conversion accurately", () => {
+    const lossOption: SellingOptionInput = {
+      id: "opt-loss",
+      optionType: "mandi",
+      label: "Distant Low-Rate Mandi",
+      marketName: "Distant APMC",
+      district: "Nagpur",
+      commodityId: "onion",
+      grade: "Grade A",
+      variety: "Red Nasik",
+      unit: "tonne",
+      pricePerUnitPaise: 1000000, // ₹10,000 / tonne = ₹1,000 / quintal
+      sourceType: "synthetic_demo",
+      provider: "Demo",
+      observedOn: "2026-12-09",
+      retrievedAt: "2026-12-09T09:00:00+05:30",
+      isDemo: true,
+      costs: [
+        {
+          id: "tr-high",
+          costType: "transport",
+          calculationType: "fixed",
+          amountValue: 1500000, // ₹15,000 fixed truck (> ₹10,000 gross)
+          assumptionNote: "Long haul",
+          sourceType: "user_input",
+        },
+      ],
+    };
+
+    const ranked = rankSellingOptions({
+      quantity: 1,
+      unit: "tonne",
+      farmerGrade: "Grade A",
+      farmerVariety: "Red Nasik",
+      options: [lossOption],
+      referenceNow: baseNow,
+    });
+
+    expect(ranked[0]?.normalizedQuantityQuintal).toBe(10);
+    expect(ranked[0]?.grossValuePaise).toBe(1000000);
+    expect(ranked[0]?.estimatedNetPaise).toBe(-500000);
+    expect(ranked[0]?.warnings.some((w) => w.toLowerCase().includes("loss") || w.toLowerCase().includes("negative"))).toBe(true);
+  });
 });

@@ -256,13 +256,13 @@ export default function OrdersPage() {
             </div>
 
             {/* Weighments */}
-            {ordWeighments.length > 0 && (
-              <div className="border-t border-[#ECE7DA] pt-4">
-                <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#5A665A]">
-                  <Scale className="h-4 w-4" aria-hidden="true" />
-                  <span>Actual Weighbridge Slips</span>
-                </h4>
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="border-t border-[#ECE7DA] pt-4 space-y-3">
+              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#5A665A]">
+                <Scale className="h-4 w-4" aria-hidden="true" />
+                <span>Actual Weighbridge Slips ({ordWeighments.length})</span>
+              </h4>
+              {ordWeighments.length > 0 && (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {ordWeighments.map((w) => (
                     <div
                       key={w.id}
@@ -278,8 +278,47 @@ export default function OrdersPage() {
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+              {isFpo && ordWeighments.length === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE5DC] bg-[#F7FAF7] p-3 text-xs">
+                  <span className="text-[#4B574B]">
+                    Record actual weighbridge slip before final settlement.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError(null);
+                      const res = await fetch(`/api/fpo/orders/${ord.id}/weighments`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          records: [
+                            {
+                              pledgeId: "plg-demo-01",
+                              farmerUserId: "demo-farmer-1",
+                              farmerAlias: "Ramesh Patil",
+                              grossQuantityQuintal: ord.acceptedQuantity + 1,
+                              tareQuantityQuintal: 1,
+                              gradeResult: ord.gradeSummary || "Grade A",
+                            },
+                          ],
+                        }),
+                      });
+                      if (res.ok) {
+                        setFeedback(`Weighment slip recorded for order ${ord.id}.`);
+                        await loadOrders();
+                      } else {
+                        const d = (await res.json()) as { error?: { message?: string } };
+                        setError(d.error?.message ?? "Failed to record weighment.");
+                      }
+                    }}
+                    className="min-h-[38px] rounded-xl bg-[#1B5E20] px-3 font-bold text-white hover:bg-[#144718]"
+                  >
+                    Record Weighbridge Slip
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Settlement Reconciliation */}
             <div className="border-t border-[#ECE7DA] pt-4">

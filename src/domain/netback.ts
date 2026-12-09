@@ -23,6 +23,10 @@ export interface NetbackCalculationParams {
  * Calculates gross sale value, itemised costs (per-unit, fixed, percentage),
  * total estimated costs, estimated net realisation, and net per quintal.
  * Ranks feasible options strictly by estimated net realisation — NEVER headline price.
+ *
+ * Complexity:
+ * - Single option evaluation: O(C) time, O(C) space where C = cost lines.
+ * - Ranking N selling options (`rankSellingOptions`): O(N * C + N log N) time, O(N) space.
  */
 export function calculateSingleNetback(
   option: SellingOptionInput,

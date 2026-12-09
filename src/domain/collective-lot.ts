@@ -11,6 +11,10 @@ import { convertQuantity, roundQuantity } from "./units";
 /**
  * Evaluates whether an individual farmer pledge is commercially compatible
  * with a collective FPO lot. Never blends incompatible produce merely to reach target quantity.
+ *
+ * Complexity:
+ * - Single pledge compatibility: O(G) time, O(1) extra space where G = acceptedGrades length.
+ * - Lot readiness (`evaluateLotReadiness`): O(P + A) single-pass time, O(P) space.
  */
 export function evaluatePledgeCompatibility(
   lot: CollectiveLot,

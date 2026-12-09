@@ -699,6 +699,92 @@ export default function BuyersPage() {
           </form>
         </section>
       )}
+
+      {/* Approved Buyer: Update Own Business Profile (reviewStatus remains admin-controlled) */}
+      {actor?.role === "buyer" && actor.buyerOrgId && (
+        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+          <h3 className="text-lg font-extrabold text-[#153F18]">
+            My Buyer Business Profile
+          </h3>
+          <p className="mt-1 text-xs text-[#4B574B]">
+            Update your organization details. Platform review status remains controlled by reviewers.
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setError(null);
+              setFeedback(null);
+              const formData = new FormData(e.currentTarget);
+              const res = await fetch("/api/buyer/profile", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  orgName: String(formData.get("orgName") || actor.displayName),
+                  district: String(formData.get("district") || "Mumbai"),
+                  state: "Maharashtra",
+                  businessType: String(formData.get("businessType") || "wholesaler"),
+                }),
+              });
+              const data = (await res.json()) as { error?: { message?: string } };
+              if (!res.ok) {
+                setError(data.error?.message ?? "Failed to update business profile.");
+                return;
+              }
+              setFeedback("Buyer business profile updated.");
+              await loadData();
+            }}
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4 items-end"
+          >
+            <div>
+              <label htmlFor="bp-org" className="block text-xs font-semibold">
+                Business Name
+              </label>
+              <input
+                id="bp-org"
+                name="orgName"
+                type="text"
+                defaultValue={actor.displayName}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="bp-dist" className="block text-xs font-semibold">
+                District
+              </label>
+              <input
+                id="bp-dist"
+                name="district"
+                type="text"
+                defaultValue={actor.district ?? "Mumbai"}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="bp-type" className="block text-xs font-semibold">
+                Business Type
+              </label>
+              <select
+                id="bp-type"
+                name="businessType"
+                defaultValue="wholesaler"
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              >
+                <option value="wholesaler">Wholesaler</option>
+                <option value="processor">Processor</option>
+                <option value="retailer">Retailer</option>
+                <option value="exporter">Exporter</option>
+                <option value="institutional">Institutional</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              className="min-h-[42px] rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+            >
+              Save Business Info
+            </button>
+          </form>
+        </section>
+      )}
     </div>
     </RolePageGuard>
   );
