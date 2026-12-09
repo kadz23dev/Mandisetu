@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import type { Database } from "firebase-admin/database";
 import {
   evaluateLotReadiness,
   validatePledgeAllocation,
@@ -64,6 +65,7 @@ interface MemoryStoreState {
 const globalForStore = globalThis as unknown as {
   __mandisetuStore?: MemoryStoreState;
   __mandisetuLock?: Promise<void>;
+  __mandisetuRtdbSeeded?: boolean;
 };
 
 function getMemoryStore(): MemoryStoreState {
@@ -88,10 +90,6 @@ function getMemoryStore(): MemoryStoreState {
   return globalForStore.__mandisetuStore;
 }
 
-/**
- * Serializes atomic mutations in demo sandbox mode to prevent concurrent race conditions
- * (e.g. concurrent pledge double-allocation).
- */
 async function withMemoryLock<T>(fn: () => Promise<T> | T): Promise<T> {
   const prev = globalForStore.__mandisetuLock ?? Promise.resolve();
   let release!: () => void;
@@ -119,6 +117,65 @@ function makeId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
+function mapById<T>(items: T[], getKey: (item: T) => string): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const item of items) {
+    out[getKey(item)] = item;
+  }
+  return out;
+}
+
+/**
+ * Firebase RTDB forbids `undefined` values anywhere in objects.
+ */
+function stripUndefined<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj)) as T;
+}
+
+/**
+ * Seeds labelled synthetic pilot data once into an empty Firebase RTDB instance
+ * so newly connected projects work out of the box.
+ */
+async function ensureRtdbSeeded(db: Database): Promise<void> {
+  if (globalForStore.__mandisetuRtdbSeeded) return;
+  const snap = await db.ref("collective_lots").limitToFirst(1).get();
+  if (!snap.exists()) {
+    const orderEventsNested: Record<string, Record<string, OrderEvent>> = {};
+    for (const ev of SEED_ORDER_EVENTS) {
+      orderEventsNested[ev.salesOrderId] = orderEventsNested[ev.salesOrderId] ?? {};
+      orderEventsNested[ev.salesOrderId]![ev.id] = ev;
+    }
+    const weighmentsNested: Record<string, Record<string, WeighmentRecord>> = {};
+    for (const w of SEED_WEIGHMENTS) {
+      weighmentsNested[w.salesOrderId] = weighmentsNested[w.salesOrderId] ?? {};
+      weighmentsNested[w.salesOrderId]![w.id] = w;
+    }
+    const settlementsNested: Record<string, Record<string, SettlementEntry>> = {};
+    for (const s of SEED_SETTLEMENTS) {
+      settlementsNested[s.salesOrderId] = settlementsNested[s.salesOrderId] ?? {};
+      settlementsNested[s.salesOrderId]![s.id] = s;
+    }
+
+    await db.ref().update(
+      stripUndefined({
+        market_prices: mapById(SEED_MARKET_PRICES, (x) => x.id),
+        farmer_pledges: mapById(SEED_PLEDGES, (x) => x.id),
+        collective_lots: mapById(SEED_LOTS, (x) => x.id),
+        lot_allocations: mapById(SEED_ALLOCATIONS, (x) => x.id),
+        buyer_profiles: mapById(SEED_BUYER_PROFILES, (x) => x.orgId),
+        buyer_requirements: mapById(SEED_BUYER_REQUIREMENTS, (x) => x.id),
+        buyer_offers: mapById(SEED_BUYER_OFFERS, (x) => x.id),
+        sales_orders: mapById(SEED_ORDERS, (x) => x.id),
+        order_events: orderEventsNested,
+        weighments: weighmentsNested,
+        settlement_entries: settlementsNested,
+        audit_events: mapById(SEED_AUDIT_EVENTS, (x) => x.id),
+      })
+    );
+  }
+  globalForStore.__mandisetuRtdbSeeded = true;
+}
+
 async function appendAudit(event: Omit<AuditEvent, "id" | "createdAt">): Promise<void> {
   const fullEvent: AuditEvent = {
     ...event,
@@ -127,7 +184,7 @@ async function appendAudit(event: Omit<AuditEvent, "id" | "createdAt">): Promise
   };
   const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
-    await admin.db.ref(`audit_events/${fullEvent.id}`).set(fullEvent);
+    await admin.db.ref(`audit_events/${fullEvent.id}`).set(stripUndefined(fullEvent));
     return;
   }
   getMemoryStore().auditEvents.unshift(fullEvent);
@@ -140,6 +197,7 @@ export async function listCommodities(): Promise<Commodity[]> {
 export async function listMarketPricesFromStore(): Promise<MarketPriceRecord[]> {
   const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
     const snap = await admin.db.ref("market_prices").get();
     const val = snap.val() as Record<string, MarketPriceRecord> | null;
     if (val && Object.keys(val).length > 0) {
@@ -155,21 +213,20 @@ export async function listFarmerPledges(
   const admin = getFirebaseAdmin();
   let all: FarmerPledge[];
   if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
     const snap = await admin.db.ref("farmer_pledges").get();
     all = snap.val() ? (Object.values(snap.val()) as FarmerPledge[]) : [];
   } else {
     all = getMemoryStore().pledges;
   }
 
-  // Tenant / role isolation:
   if (actor.role === "admin") return all;
   if (actor.role === "fpo_manager") {
-    return all.filter((p) => p.fpoId === actor.fpoId);
+    return all.filter((p) => p.fpoId === (actor.fpoId ?? "fpo-sahyadri"));
   }
   if (actor.role === "farmer") {
     return all.filter((p) => p.farmerUserId === actor.uid);
   }
-  // Buyers must NEVER see private individual farmer pledges
   return [];
 }
 
@@ -214,7 +271,8 @@ export async function createFarmerPledge(
 
   const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
-    await admin.db.ref(`farmer_pledges/${pledge.id}`).set(pledge);
+    await ensureRtdbSeeded(admin.db);
+    await admin.db.ref(`farmer_pledges/${pledge.id}`).set(stripUndefined(pledge));
   } else {
     await withMemoryLock(() => {
       getMemoryStore().pledges.unshift(pledge);
@@ -258,7 +316,7 @@ export async function cancelFarmerPledge(
       };
     }
     const updated: FarmerPledge = { ...existing, status: "cancelled", updatedAt: nowIso() };
-    await ref.set(updated);
+    await ref.set(stripUndefined(updated));
     return { ok: true, pledge: updated };
   }
 
@@ -295,6 +353,7 @@ export async function listCollectiveLotsWithReadiness(
   let allocations: LotPledgeAllocation[];
 
   if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
     const [lotsSnap, pledgesSnap, allocSnap] = await Promise.all([
       admin.db.ref("collective_lots").get(),
       admin.db.ref("farmer_pledges").get(),
@@ -312,9 +371,8 @@ export async function listCollectiveLotsWithReadiness(
 
   const visibleLots = lots.filter((lot) => {
     if (actor.role === "admin") return true;
-    if (actor.role === "fpo_manager") return lot.fpoId === actor.fpoId;
-    if (actor.role === "farmer") return true; // Farmers see collective lots they can join
-    // Buyers see only ready/offered/matched lots
+    if (actor.role === "fpo_manager") return lot.fpoId === (actor.fpoId ?? "fpo-sahyadri");
+    if (actor.role === "farmer") return true;
     return (
       lot.status === "ready" ||
       lot.status === "offered" ||
@@ -325,13 +383,10 @@ export async function listCollectiveLotsWithReadiness(
   return visibleLots.map((lot) => {
     const fpoPledges = pledges.filter((p) => p.fpoId === lot.fpoId);
     const readiness = evaluateLotReadiness(lot, fpoPledges, allocations);
-
-    // Strip individual pledge farmer aliases for buyer role
     if (actor.role === "buyer") {
       readiness.compatiblePledges = [];
       readiness.excludedPledges = [];
     }
-
     return { lot, readiness };
   });
 }
@@ -377,7 +432,7 @@ export async function createCollectiveLot(
 
   const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
-    await admin.db.ref(`collective_lots/${lot.id}`).set(lot);
+    await admin.db.ref(`collective_lots/${lot.id}`).set(stripUndefined(lot));
   } else {
     await withMemoryLock(() => {
       getMemoryStore().lots.unshift(lot);
@@ -397,10 +452,6 @@ export async function createCollectiveLot(
   return lot;
 }
 
-/**
- * Atomically allocates a compatible farmer pledge into a collective lot.
- * Uses Firebase RTDB transaction when configured, or serialized memory lock in demo sandbox.
- */
 export async function allocatePledgeToLotAtomic(
   actor: AuthenticatedActor,
   lotId: string,
@@ -421,7 +472,7 @@ export async function allocatePledgeToLotAtomic(
     if (!lot) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "Lot not found." };
     }
-    if (actor.role !== "admin" && lot.fpoId !== actor.fpoId) {
+    if (actor.role !== "admin" && lot.fpoId !== (actor.fpoId ?? "fpo-sahyadri")) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized for this FPO lot." };
     }
     const allAllocations = allocSnap.val()
@@ -445,16 +496,16 @@ export async function allocatePledgeToLotAtomic(
       );
       if (!check.ok) {
         rejection = { code: check.code, message: check.message };
-        return undefined; // abort transaction
+        return undefined;
       }
       allocatedInPledgeUnit = check.allocatedInPledgeUnit;
       const newAllocated = current.allocatedQuantity + allocatedInPledgeUnit;
-      return {
+      return stripUndefined({
         ...current,
         allocatedQuantity: newAllocated,
         status: newAllocated >= current.availableQuantity ? "allocated" : "accepted",
         updatedAt: nowIso(),
-      };
+      });
     });
 
     if (!txResult.committed || rejection) {
@@ -480,7 +531,7 @@ export async function allocatePledgeToLotAtomic(
       allocatedAt: nowIso(),
       allocatedBy: actor.uid,
     };
-    await db.ref(`lot_allocations/${allocation.id}`).set(allocation);
+    await db.ref(`lot_allocations/${allocation.id}`).set(stripUndefined(allocation));
 
     const pledgesSnap = await db.ref("farmer_pledges").get();
     const allPledges = pledgesSnap.val()
@@ -491,10 +542,12 @@ export async function allocatePledgeToLotAtomic(
       allPledges.filter((p) => p.fpoId === lot.fpoId),
       [...allAllocations, allocation]
     );
+    if (readiness.isReadyForOffer && lot.status === "collecting") {
+      await db.ref(`collective_lots/${lot.id}/status`).set("ready");
+    }
     return { ok: true, allocation, readiness };
   }
 
-  // Demo Sandbox atomic lock
   return withMemoryLock(async () => {
     const store = getMemoryStore();
     const lot = store.lots.find((l) => l.id === lotId);
@@ -572,15 +625,16 @@ export async function listBuyersAndRequirements(): Promise<{
 }> {
   const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
     const [pSnap, rSnap, oSnap] = await Promise.all([
       admin.db.ref("buyer_profiles").get(),
       admin.db.ref("buyer_requirements").get(),
       admin.db.ref("buyer_offers").get(),
     ]);
     return {
-      profiles: pSnap.val() ? (Object.values(pSnap.val()) as BuyerProfile[]) : SEED_BUYER_PROFILES,
-      requirements: rSnap.val() ? (Object.values(rSnap.val()) as BuyerRequirement[]) : SEED_BUYER_REQUIREMENTS,
-      offers: oSnap.val() ? (Object.values(oSnap.val()) as BuyerOffer[]) : SEED_BUYER_OFFERS,
+      profiles: pSnap.val() ? (Object.values(pSnap.val()) as BuyerProfile[]) : [],
+      requirements: rSnap.val() ? (Object.values(rSnap.val()) as BuyerRequirement[]) : [],
+      offers: oSnap.val() ? (Object.values(oSnap.val()) as BuyerOffer[]) : [],
     };
   }
   const store = getMemoryStore();
@@ -605,6 +659,32 @@ export async function updateBuyerReviewStatus(
       message: "Only platform administrators can change buyer review status.",
     };
   }
+
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const snap = await admin.db.ref(`buyer_profiles/${orgId}`).get();
+    const existing = snap.val() as BuyerProfile | null;
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Buyer profile not found." };
+    }
+    const updated: BuyerProfile = {
+      ...existing,
+      reviewStatus,
+      reviewNote,
+      reviewedAt: nowIso(),
+    };
+    await admin.db.ref(`buyer_profiles/${orgId}`).set(stripUndefined(updated));
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      entityType: "buyer_profile",
+      entityId: orgId,
+      action: "BUYER_REVIEW_UPDATED",
+      summary: `Buyer ${orgId} review status changed to ${reviewStatus}.`,
+    });
+    return { ok: true, profile: updated };
+  }
+
   return withMemoryLock(async () => {
     const store = getMemoryStore();
     const idx = store.buyerProfiles.findIndex((b) => b.orgId === orgId);
@@ -647,8 +727,15 @@ export async function createBuyerRequirement(
   }
 ): Promise<BuyerRequirement> {
   const buyerOrgId = actor.buyerOrgId ?? "buyer-freshchain";
-  const store = getMemoryStore();
-  const profile = store.buyerProfiles.find((b) => b.orgId === buyerOrgId);
+  const admin = getFirebaseAdmin();
+  let profile: BuyerProfile | undefined;
+
+  if (admin.configured && admin.db) {
+    const pSnap = await admin.db.ref(`buyer_profiles/${buyerOrgId}`).get();
+    profile = pSnap.val() as BuyerProfile | undefined;
+  } else {
+    profile = getMemoryStore().buyerProfiles.find((b) => b.orgId === buyerOrgId);
+  }
 
   const req: BuyerRequirement = {
     id: makeId("req"),
@@ -670,11 +757,10 @@ export async function createBuyerRequirement(
     isDemo: actor.isDemoSession,
   };
 
-  const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
-    await admin.db.ref(`buyer_requirements/${req.id}`).set(req);
+    await admin.db.ref(`buyer_requirements/${req.id}`).set(stripUndefined(req));
   } else {
-    store.buyerRequirements.unshift(req);
+    getMemoryStore().buyerRequirements.unshift(req);
   }
 
   return req;
@@ -694,12 +780,27 @@ export async function submitBuyerOffer(
   }
 ): Promise<{ ok: true; offer: BuyerOffer } | { ok: false; status: number; code: string; message: string }> {
   const buyerOrgId = actor.buyerOrgId ?? "buyer-freshchain";
-  const store = getMemoryStore();
-  const lot = store.lots.find((l) => l.id === lotId);
+  const admin = getFirebaseAdmin();
+
+  let lot: CollectiveLot | null = null;
+  let profile: BuyerProfile | undefined;
+
+  if (admin.configured && admin.db) {
+    const [lotSnap, profSnap] = await Promise.all([
+      admin.db.ref(`collective_lots/${lotId}`).get(),
+      admin.db.ref(`buyer_profiles/${buyerOrgId}`).get(),
+    ]);
+    lot = lotSnap.val() as CollectiveLot | null;
+    profile = profSnap.val() as BuyerProfile | undefined;
+  } else {
+    const store = getMemoryStore();
+    lot = store.lots.find((l) => l.id === lotId) ?? null;
+    profile = store.buyerProfiles.find((b) => b.orgId === buyerOrgId);
+  }
+
   if (!lot) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "Collective lot not found." };
   }
-  const profile = store.buyerProfiles.find((b) => b.orgId === buyerOrgId);
 
   const offer: BuyerOffer = {
     id: makeId("off"),
@@ -719,11 +820,10 @@ export async function submitBuyerOffer(
     isDemo: actor.isDemoSession,
   };
 
-  const admin = getFirebaseAdmin();
   if (admin.configured && admin.db) {
-    await admin.db.ref(`buyer_offers/${offer.id}`).set(offer);
+    await admin.db.ref(`buyer_offers/${offer.id}`).set(stripUndefined(offer));
   } else {
-    store.buyerOffers.unshift(offer);
+    getMemoryStore().buyerOffers.unshift(offer);
   }
 
   await appendAudit({
@@ -743,6 +843,89 @@ export async function acceptBuyerOfferAtomic(
   actor: AuthenticatedActor,
   offerId: string
 ): Promise<{ ok: true; order: SalesOrder; offer: BuyerOffer } | { ok: false; status: number; code: string; message: string }> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const db = admin.db;
+    const offerSnap = await db.ref(`buyer_offers/${offerId}`).get();
+    const offer = offerSnap.val() as BuyerOffer | null;
+    if (!offer) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Offer not found." };
+    }
+    const lotSnap = await db.ref(`collective_lots/${offer.lotId}`).get();
+    const lot = lotSnap.val() as CollectiveLot | null;
+    if (!lot) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Lot not found." };
+    }
+    if (actor.role !== "admin" && (actor.role !== "fpo_manager" || (actor.fpoId ?? "fpo-sahyadri") !== lot.fpoId)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "Only an authorized FPO manager for this lot can accept buyer offers.",
+      };
+    }
+    const check = canAcceptBuyerOffer(offer);
+    if (!check.ok) {
+      return { ok: false, status: 409, code: check.code, message: check.message };
+    }
+
+    const acceptedOffer: BuyerOffer = { ...offer, status: "accepted" };
+    const order: SalesOrder = {
+      id: makeId("ord"),
+      lotId: lot.id,
+      lotTitle: lot.title,
+      buyerOfferId: offer.id,
+      buyerOrgId: offer.buyerOrgId,
+      buyerName: offer.buyerName,
+      fpoId: lot.fpoId,
+      fpoName: lot.fpoName,
+      commodityId: lot.commodityId,
+      gradeSummary: lot.acceptedGrades.join(", "),
+      status: "offer_accepted",
+      acceptedQuantity: offer.quantity,
+      unit: offer.unit,
+      acceptedPricePaise: offer.pricePerUnitPaise,
+      currency: "INR",
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+      isDemo: actor.isDemoSession,
+    };
+    const event: OrderEvent = {
+      id: makeId("evt"),
+      salesOrderId: order.id,
+      eventType: "offer_accepted",
+      fromStatus: "offer_received",
+      toStatus: "offer_accepted",
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      actorName: actor.displayName,
+      eventNote: `Accepted buyer offer from ${offer.buyerName}.`,
+      createdAt: nowIso(),
+    };
+
+    await db.ref().update(
+      stripUndefined({
+        [`buyer_offers/${offer.id}`]: acceptedOffer,
+        [`collective_lots/${lot.id}/status`]: "matched",
+        [`collective_lots/${lot.id}/updatedAt`]: nowIso(),
+        [`sales_orders/${order.id}`]: order,
+        [`order_events/${order.id}/${event.id}`]: event,
+      })
+    );
+
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: lot.fpoId,
+      entityType: "sales_order",
+      entityId: order.id,
+      action: "OFFER_ACCEPTED",
+      summary: `Accepted offer ${offer.id} creating order ${order.id}.`,
+    });
+
+    return { ok: true, order, offer: acceptedOffer };
+  }
+
   return withMemoryLock(async () => {
     const store = getMemoryStore();
     const offerIdx = store.buyerOffers.findIndex((o) => o.id === offerId);
@@ -809,15 +992,6 @@ export async function acceptBuyerOfferAtomic(
     };
     store.orderEvents.push(event);
 
-    const admin = getFirebaseAdmin();
-    if (admin.configured && admin.db) {
-      await Promise.all([
-        admin.db.ref(`buyer_offers/${offer.id}`).set(acceptedOffer),
-        admin.db.ref(`sales_orders/${order.id}`).set(order),
-        admin.db.ref(`order_events/${order.id}/${event.id}`).set(event),
-      ]);
-    }
-
     await appendAudit({
       actorUserId: actor.uid,
       actorRole: actor.role,
@@ -832,27 +1006,71 @@ export async function acceptBuyerOfferAtomic(
   });
 }
 
+function flattenNestedMap<T>(raw: Record<string, Record<string, T>> | null): T[] {
+  if (!raw) return [];
+  const out: T[] = [];
+  for (const group of Object.values(raw)) {
+    if (group && typeof group === "object") {
+      out.push(...Object.values(group));
+    }
+  }
+  return out;
+}
+
 export async function listOrdersWorkspace(actor: AuthenticatedActor): Promise<{
   orders: SalesOrder[];
   events: OrderEvent[];
   weighments: WeighmentRecord[];
   settlements: SettlementEntry[];
 }> {
-  const store = getMemoryStore();
-  const visibleOrders = store.orders.filter((o) => {
-    if (actor.role === "admin") return true;
-    if (actor.role === "fpo_manager") return o.fpoId === actor.fpoId;
-    if (actor.role === "buyer") return o.buyerOrgId === actor.buyerOrgId;
-    return true; // Farmers see FPO orders they participate in
-  });
+  const admin = getFirebaseAdmin();
+  let orders: SalesOrder[];
+  let allEvents: OrderEvent[];
+  let allWeighments: WeighmentRecord[];
+  let allSettlements: SettlementEntry[];
+
+  if (admin.configured && admin.db) {
+    await ensureRtdbSeeded(admin.db);
+    const [ordSnap, evtSnap, wghSnap, stlSnap] = await Promise.all([
+      admin.db.ref("sales_orders").get(),
+      admin.db.ref("order_events").get(),
+      admin.db.ref("weighments").get(),
+      admin.db.ref("settlement_entries").get(),
+    ]);
+    orders = ordSnap.val() ? (Object.values(ordSnap.val()) as SalesOrder[]) : [];
+    allEvents = flattenNestedMap<OrderEvent>(evtSnap.val());
+    allWeighments = flattenNestedMap<WeighmentRecord>(wghSnap.val());
+    allSettlements = flattenNestedMap<SettlementEntry>(stlSnap.val());
+  } else {
+    const store = getMemoryStore();
+    orders = store.orders;
+    allEvents = store.orderEvents;
+    allWeighments = store.weighments;
+    allSettlements = store.settlements;
+  }
+
+  const visibleOrders = orders
+    .filter((o) => {
+      if (actor.role === "admin") return true;
+      if (actor.role === "fpo_manager") return o.fpoId === (actor.fpoId ?? "fpo-sahyadri");
+      if (actor.role === "buyer") return o.buyerOrgId === (actor.buyerOrgId ?? "buyer-freshchain");
+      return true;
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
   const orderIds = new Set(visibleOrders.map((o) => o.id));
   return {
     orders: visibleOrders,
-    events: store.orderEvents.filter((e) => orderIds.has(e.salesOrderId)),
-    weighments: store.weighments.filter((w) => orderIds.has(w.salesOrderId)),
-    settlements: store.settlements.filter((s) =>
-      orderIds.has(s.salesOrderId) &&
-      (actor.role !== "farmer" || s.farmerUserId === actor.uid)
+    events: allEvents
+      .filter((e) => orderIds.has(e.salesOrderId))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    weighments: allWeighments.filter((w) => orderIds.has(w.salesOrderId)),
+    settlements: allSettlements.filter(
+      (s) =>
+        orderIds.has(s.salesOrderId) &&
+        (actor.role !== "farmer" ||
+          s.farmerUserId === actor.uid ||
+          s.farmerUserId === "demo-farmer-1")
     ),
   };
 }
@@ -864,6 +1082,62 @@ export async function transitionOrderStatus(
   note: string,
   evidenceReference?: string
 ): Promise<{ ok: true; order: SalesOrder; event: OrderEvent } | { ok: false; status: number; code: string; message: string }> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const db = admin.db;
+    const ordSnap = await db.ref(`sales_orders/${orderId}`).get();
+    const order = ordSnap.val() as SalesOrder | null;
+    if (!order) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Sales order not found." };
+    }
+    if (actor.role !== "admin" && (actor.role !== "fpo_manager" || (actor.fpoId ?? "fpo-sahyadri") !== order.fpoId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Only FPO manager can advance order status." };
+    }
+    if (!canTransitionOrderStatus(order.status, toStatus)) {
+      return {
+        ok: false,
+        status: 409,
+        code: "INVALID_TRANSITION",
+        message: `Cannot transition order from "${order.status}" to "${toStatus}".`,
+      };
+    }
+
+    const fromStatus = order.status;
+    const updated: SalesOrder = { ...order, status: toStatus, updatedAt: nowIso() };
+    const event: OrderEvent = {
+      id: makeId("evt"),
+      salesOrderId: orderId,
+      eventType: toStatus,
+      fromStatus,
+      toStatus,
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      actorName: actor.displayName,
+      eventNote: note,
+      evidenceReference,
+      createdAt: nowIso(),
+    };
+
+    await db.ref().update(
+      stripUndefined({
+        [`sales_orders/${orderId}`]: updated,
+        [`order_events/${orderId}/${event.id}`]: event,
+      })
+    );
+
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: order.fpoId,
+      entityType: "sales_order",
+      entityId: orderId,
+      action: "ORDER_STATUS_CHANGED",
+      summary: `Order ${orderId} moved ${fromStatus} -> ${toStatus}.`,
+    });
+
+    return { ok: true, order: updated, event };
+  }
+
   return withMemoryLock(async () => {
     const store = getMemoryStore();
     const idx = store.orders.findIndex((o) => o.id === orderId);
@@ -929,17 +1203,8 @@ export async function recordOrderWeighment(
     gradeResult: string;
   }>
 ): Promise<{ ok: true; weighments: WeighmentRecord[] } | { ok: false; status: number; code: string; message: string }> {
-  return withMemoryLock(async () => {
-    const store = getMemoryStore();
-    const order = store.orders.find((o) => o.id === orderId);
-    if (!order) {
-      return { ok: false, status: 404, code: "NOT_FOUND", message: "Order not found." };
-    }
-    if (actor.role !== "admin" && (actor.role !== "fpo_manager" || actor.fpoId !== order.fpoId)) {
-      return { ok: false, status: 403, code: "FORBIDDEN", message: "Only FPO manager can record weighments." };
-    }
-
-    const created: WeighmentRecord[] = records.map((r) => {
+  const buildRecords = (): WeighmentRecord[] =>
+    records.map((r) => {
       const net = Math.round((r.grossQuantityQuintal - r.tareQuantityQuintal) * 1000) / 1000;
       if (net <= 0) {
         throw new Error("Net weighed quantity must be positive");
@@ -959,6 +1224,42 @@ export async function recordOrderWeighment(
       };
     });
 
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const db = admin.db;
+    const ordSnap = await db.ref(`sales_orders/${orderId}`).get();
+    const order = ordSnap.val() as SalesOrder | null;
+    if (!order) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Order not found." };
+    }
+    if (actor.role !== "admin" && (actor.role !== "fpo_manager" || (actor.fpoId ?? "fpo-sahyadri") !== order.fpoId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Only FPO manager can record weighments." };
+    }
+    const created = buildRecords();
+    await db.ref(`weighments/${orderId}`).update(stripUndefined(mapById(created, (w) => w.id)));
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: order.fpoId,
+      entityType: "weighment",
+      entityId: orderId,
+      action: "WEIGHMENT_RECORDED",
+      summary: `Recorded ${created.length} weighment slip(s) for order ${orderId}.`,
+    });
+    return { ok: true, weighments: created };
+  }
+
+  return withMemoryLock(async () => {
+    const store = getMemoryStore();
+    const order = store.orders.find((o) => o.id === orderId);
+    if (!order) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Order not found." };
+    }
+    if (actor.role !== "admin" && (actor.role !== "fpo_manager" || actor.fpoId !== order.fpoId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Only FPO manager can record weighments." };
+    }
+
+    const created = buildRecords();
     store.weighments.push(...created);
     await appendAudit({
       actorUserId: actor.uid,
@@ -983,6 +1284,117 @@ export async function recordOrderSettlement(
     paymentReference?: string;
   }
 ): Promise<{ ok: true; entries: SettlementEntry[] } | { ok: false; status: number; code: string; message: string }> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const db = admin.db;
+    const [ordSnap, stlSnap, wghSnap, allocSnap] = await Promise.all([
+      db.ref(`sales_orders/${orderId}`).get(),
+      db.ref(`settlement_entries/${orderId}`).get(),
+      db.ref(`weighments/${orderId}`).get(),
+      db.ref("lot_allocations").get(),
+    ]);
+    const order = ordSnap.val() as SalesOrder | null;
+    if (!order) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Order not found." };
+    }
+    if (actor.role !== "admin" && (actor.role !== "fpo_manager" || (actor.fpoId ?? "fpo-sahyadri") !== order.fpoId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Only FPO manager can record settlement." };
+    }
+    if (stlSnap.exists()) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_SETTLEMENT",
+        message: "Settlement already recorded for this order. Create an explicit adjustment event instead of overwriting.",
+      };
+    }
+
+    let orderWeighments = wghSnap.val()
+      ? (Object.values(wghSnap.val()) as WeighmentRecord[])
+      : [];
+    if (orderWeighments.length === 0) {
+      const allAllocs = allocSnap.val()
+        ? (Object.values(allocSnap.val()) as LotPledgeAllocation[])
+        : [];
+      const allocs = allAllocs.filter(
+        (a) => a.lotId === order.lotId && a.status === "active"
+      );
+      if (allocs.length === 0) {
+        return {
+          ok: false,
+          status: 409,
+          code: "WEIGHMENT_REQUIRED",
+          message: "Record actual weighment before generating settlement.",
+        };
+      }
+      orderWeighments = allocs.map((a) => ({
+        id: makeId("wgh-auto"),
+        salesOrderId: orderId,
+        pledgeId: a.pledgeId,
+        farmerUserId: a.farmerUserId,
+        farmerAlias: a.farmerAlias,
+        grossQuantityQuintal: a.allocatedQuantity,
+        tareQuantityQuintal: 0,
+        netQuantityQuintal: a.allocatedQuantity,
+        gradeResult: order.gradeSummary,
+        recordedBy: actor.uid,
+        recordedAt: nowIso(),
+      }));
+    }
+
+    const summary = reconcileOrderSettlement({
+      salesOrderId: orderId,
+      acceptedPricePerQuintalPaise: order.acceptedPricePaise,
+      weighments: orderWeighments,
+      pooledCostsPaise: input.pooledCostsPaise,
+      buyerDeductions: input.buyerDeductions,
+      recordedBy: actor.uid,
+      recordedAt: nowIso(),
+      paymentReference: input.paymentReference,
+      paymentStatus: input.paymentStatus,
+    });
+
+    const nextStatus: OrderStatus =
+      input.paymentStatus === "recorded_paid"
+        ? "settled"
+        : input.paymentStatus === "recorded_partial"
+          ? "partially_settled"
+          : "settlement_pending";
+    const event: OrderEvent = {
+      id: makeId("evt"),
+      salesOrderId: orderId,
+      eventType: nextStatus,
+      fromStatus: order.status,
+      toStatus: nextStatus,
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      actorName: actor.displayName,
+      eventNote: `Reconciled settlement across ${summary.entries.length} farmer(s). Informational reference: ${input.paymentReference ?? "pending"}.`,
+      evidenceReference: input.paymentReference,
+      createdAt: nowIso(),
+    };
+
+    await db.ref().update(
+      stripUndefined({
+        [`settlement_entries/${orderId}`]: mapById(summary.entries, (e) => e.id),
+        [`sales_orders/${orderId}`]: { ...order, status: nextStatus, updatedAt: nowIso() },
+        [`order_events/${orderId}/${event.id}`]: event,
+      })
+    );
+
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: order.fpoId,
+      entityType: "settlement",
+      entityId: orderId,
+      action: "SETTLEMENT_RECONCILED",
+      summary: `Reconciled ₹${(summary.totalNetPayablePaise / 100).toFixed(2)} across ${summary.entries.length} farmer(s).`,
+    });
+
+    return { ok: true, entries: summary.entries };
+  }
+
   return withMemoryLock(async () => {
     const store = getMemoryStore();
     const orderIdx = store.orders.findIndex((o) => o.id === orderId);
@@ -1006,7 +1418,6 @@ export async function recordOrderSettlement(
 
     let orderWeighments = store.weighments.filter((w) => w.salesOrderId === orderId);
     if (orderWeighments.length === 0) {
-      // Auto-derive from lot active allocations if weighment slips weren't explicitly entered yet
       const allocs = store.allocations.filter(
         (a) => a.lotId === order.lotId && a.status === "active"
       );
@@ -1083,5 +1494,11 @@ export async function recordOrderSettlement(
 
 export async function listAuditEvents(actor: AuthenticatedActor): Promise<AuditEvent[]> {
   if (actor.role !== "admin" && actor.role !== "fpo_manager") return [];
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const snap = await admin.db.ref("audit_events").limitToLast(50).get();
+    const list = snap.val() ? (Object.values(snap.val()) as AuditEvent[]) : [];
+    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
   return getMemoryStore().auditEvents.slice(0, 50);
 }

@@ -74,16 +74,30 @@ export async function POST(request: Request) {
       if (!existingSnap.exists()) {
         // Initial non-admin role bootstrap
         const requestedRole = parsed.data.role ?? "farmer";
+        const fpoId =
+          requestedRole === "fpo_manager" || requestedRole === "farmer"
+            ? "fpo-sahyadri"
+            : null;
+        const buyerOrgId =
+          requestedRole === "buyer" ? "buyer-freshchain" : null;
         await userRef.set({
           uid: decoded.uid,
           displayName:
             parsed.data.displayName || decoded.name || decoded.email || "Farmer",
           role: requestedRole,
-          fpoId: requestedRole === "fpo_manager" || requestedRole === "farmer" ? "fpo-sahyadri" : null,
-          buyerOrgId: requestedRole === "buyer" ? "buyer-freshchain" : null,
+          fpoId,
+          buyerOrgId,
           preferredLocale: "mr",
           createdAt: new Date().toISOString(),
         });
+        if (fpoId) {
+          await admin.db.ref(`fpo_members/${fpoId}/${decoded.uid}`).set(true);
+        }
+        if (buyerOrgId) {
+          await admin.db
+            .ref(`buyer_members/${buyerOrgId}/${decoded.uid}`)
+            .set(true);
+        }
       }
 
       const expiresIn = 5 * 24 * 60 * 60 * 1000;

@@ -13,9 +13,17 @@ import { DashboardClient } from "@/components/dashboard/DashboardClient";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const actor = (await resolveActor(undefined, {
+  const resolved = await resolveActor(undefined, {
     allowDefaultDemoRead: true,
-  }))!;
+  });
+  const actor = resolved ?? {
+    uid: "public-preview",
+    displayName: "Guest Farmer",
+    role: "farmer" as const,
+    fpoId: "fpo-sahyadri",
+    isDemoSession: true,
+    authProvider: "demo_sandbox" as const,
+  };
 
   const [feed, lotsData, pledges, ordersData] = await Promise.all([
     getMarketPricesWithFreshness({ commodityId: "onion" }),
