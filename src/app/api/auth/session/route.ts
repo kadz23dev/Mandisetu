@@ -7,7 +7,11 @@ import type {
   FpoApplicationDetails,
   UserRole,
 } from "@/domain/types";
-import { getFirebaseAdmin, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
+import {
+  getFirebaseAdmin,
+  getFirebaseProjectMismatch,
+  isFirebaseAdminConfigured,
+} from "@/lib/firebase/admin";
 import { apiError, zodValidationError } from "@/lib/security/api-response";
 import {
   type AuthenticatedActor,
@@ -117,10 +121,11 @@ export async function POST(request: Request) {
     } catch (err) {
       const info = extractFirebaseErrorInfo(err);
       console.error("[auth/session]", { stage: "verify_id_token", code: info.code, message: info.message });
+      const msgLower = info.message.toLowerCase();
       const isProjectMismatch =
-        info.code === "auth/argument-error" ||
-        info.message.toLowerCase().includes("aud") ||
-        info.message.toLowerCase().includes("project");
+        Boolean(getFirebaseProjectMismatch()) ||
+        msgLower.includes("incorrect \"aud\"") ||
+        msgLower.includes("project id");
       return apiError(
         401,
         "UNAUTHENTICATED",
