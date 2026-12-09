@@ -82,8 +82,27 @@ export default function LoginPage() {
   const [selectedRole, setSelectedRole] = useState<SelectableRole>("farmer");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [district, setDistrict] = useState("Pune");
+
+  const [marketPulse, setMarketPulse] = useState<{
+    market: string;
+    commodity: string;
+    priceRupees: number | null;
+    unit: string;
+    observedOn: string | null;
+    source: string | null;
+    isDemo: boolean;
+  }>({
+    market: "Lasalgaon",
+    commodity: "Onion",
+    priceRupees: null,
+    unit: "quintal",
+    observedOn: null,
+    source: null,
+    isDemo: false,
+  });
 
   const [clientReady, setClientReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
@@ -94,18 +113,63 @@ export default function LoginPage() {
   const isSignUp = view === "signup";
 
   useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/markets/prices?commodityId=onion&pageSize=1", {
+          cache: "no-store",
+        });
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as {
+          records?: Array<{
+            marketName: string;
+            commodityId: string;
+            modalPricePaise: number;
+            unit: string;
+            observedOn: string;
+            provider: string;
+            isDemo: boolean;
+          }>;
+        };
+        const first = data.records?.[0];
+        if (first && active) {
+          setMarketPulse({
+            market: first.marketName,
+            commodity:
+              first.commodityId.charAt(0).toUpperCase() + first.commodityId.slice(1),
+            priceRupees: Math.round(first.modalPricePaise / 100),
+            unit: first.unit,
+            observedOn: first.observedOn,
+            source: first.provider,
+            isDemo: first.isDemo,
+          });
+        }
+      } catch {
+        // Keep unavailable fallback when market feed is unreachable
+      }
+    })();
+
     const fb = getFirebaseClient();
     setClientReady(fb.configured);
     if (fb.initError) {
       setErrorMsg(fb.initError);
-      return;
+      return () => {
+        active = false;
+      };
     }
-    if (!fb.configured || !fb.auth) return;
+    if (!fb.configured || !fb.auth) {
+      return () => {
+        active = false;
+      };
+    }
     void initFirebaseAnalyticsIfSupported();
     const unsub = onAuthStateChanged(fb.auth, (user) => {
       setFbUser(user);
     });
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const finishLoginAndRedirect = async (
@@ -154,6 +218,11 @@ export default function LoginPage() {
     e.preventDefault();
     setErrorMsg(null);
     setStatusMsg(null);
+
+    if (submitMode === "signup" && password !== confirmPassword) {
+      setErrorMsg("Passwords do not match.");
+      return;
+    }
 
     const fb = getFirebaseClient();
     if (!fb.configured || !fb.auth) {
@@ -406,10 +475,44 @@ export default function LoginPage() {
             inert={isSignUp}
             className="auth-panel auth-panel-signin p-6 sm:p-8"
           >
-            <div className="space-y-4">
-              <div className="text-center">
-                <h2 className="text-2xl font-extrabold text-[#153F18]">
-                  Login
+            <div className="space-y-3.5">
+              <div className="ms-tabs hidden md:flex" role="tablist" aria-label="Account access">
+                <button
+                  type="button"
+                  role="tab"
+                  tabIndex={isSignUp ? -1 : 0}
+                  aria-selected={!isSignUp}
+                  className={!isSignUp ? "active" : ""}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStatusMsg(null);
+                    setView("signin");
+                  }}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  tabIndex={isSignUp ? -1 : 0}
+                  aria-selected={isSignUp}
+                  className={isSignUp ? "active" : ""}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStatusMsg(null);
+                    setView("signup");
+                  }}
+                >
+                  Create Account
+                </button>
+              </div>
+
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#236B3C]">
+                  Welcome Back
+                </span>
+                <h2 className="mt-1 text-2xl font-extrabold text-[#173C28]">
+                  Good to see you.
                 </h2>
                 <p className="mt-0.5 text-xs text-[#4B574B]">
                   {activeRoleMeta.label}: {activeRoleMeta.goal}
@@ -546,6 +649,11 @@ export default function LoginPage() {
                   </div>
                 </div>
               )}
+              <div className="ms-security">
+                <span>Secure access</span>
+                <span>Privacy first</span>
+                <span>Made for agriculture</span>
+              </div>
             </div>
           </section>
 
@@ -555,10 +663,44 @@ export default function LoginPage() {
             inert={!isSignUp}
             className="auth-panel auth-panel-signup p-6 sm:p-8"
           >
-            <div className="space-y-3.5">
-              <div className="text-center">
-                <h2 className="text-2xl font-extrabold text-[#153F18]">
-                  Sign Up
+            <div className="space-y-3">
+              <div className="ms-tabs hidden md:flex" role="tablist" aria-label="Create account access">
+                <button
+                  type="button"
+                  role="tab"
+                  tabIndex={!isSignUp ? -1 : 0}
+                  aria-selected={!isSignUp}
+                  className={!isSignUp ? "active" : ""}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStatusMsg(null);
+                    setView("signin");
+                  }}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  tabIndex={!isSignUp ? -1 : 0}
+                  aria-selected={isSignUp}
+                  className={isSignUp ? "active" : ""}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setStatusMsg(null);
+                    setView("signup");
+                  }}
+                >
+                  Create Account
+                </button>
+              </div>
+
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#236B3C]">
+                  Join MandiSetu
+                </span>
+                <h2 className="mt-1 text-2xl font-extrabold text-[#173C28]">
+                  Let&apos;s get started.
                 </h2>
                 <p className="mt-0.5 text-xs text-[#4B574B]">
                   {activeRoleMeta.label}: {activeRoleMeta.goal}
@@ -644,22 +786,44 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label htmlFor="su-pass" className="block text-xs font-semibold">
-                    Password
-                  </label>
-                  <input
-                    id="su-pass"
-                    type="password"
-                    required
-                    minLength={6}
-                    tabIndex={!isSignUp ? -1 : 0}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
-                  />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="su-pass" className="block text-xs font-semibold">
+                      Password
+                    </label>
+                    <input
+                      id="su-pass"
+                      type="password"
+                      required
+                      minLength={6}
+                      tabIndex={!isSignUp ? -1 : 0}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Min 6 characters"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="su-confirm-pass"
+                      className="block text-xs font-semibold"
+                    >
+                      Confirm password
+                    </label>
+                    <input
+                      id="su-confirm-pass"
+                      type="password"
+                      required
+                      minLength={6}
+                      tabIndex={!isSignUp ? -1 : 0}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm password"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    />
+                  </div>
                 </div>
 
                 <button
@@ -696,6 +860,12 @@ export default function LoginPage() {
                   </Link>
                 </p>
               )}
+
+              <div className="ms-security">
+                <span>Secure access</span>
+                <span>Privacy first</span>
+                <span>Made for agriculture</span>
+              </div>
             </div>
           </section>
 
@@ -708,50 +878,158 @@ export default function LoginPage() {
               <div
                 aria-hidden={!isSignUp}
                 inert={!isSignUp}
-                className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
+                className="auth-overlay-left relative z-10 flex h-full w-1/2 flex-col justify-between p-9 text-left"
               >
-                <h2 className="text-3xl font-extrabold">Welcome back</h2>
-                <p className="mt-3 text-sm leading-relaxed text-emerald-100">
-                  Log in to compare net mandi payouts, pool FPO collective lots,
-                  and track buyer settlements.
-                </p>
-                <button
-                  type="button"
-                  tabIndex={!isSignUp ? -1 : 0}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStatusMsg(null);
-                    setView("signin");
-                  }}
-                  className="mt-7 min-h-[44px] rounded-full border-2 border-white px-8 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
-                >
-                  Login
-                </button>
+                <div className="flex items-center gap-2 text-lg font-extrabold text-white">
+                  <Wheat className="h-5 w-5 text-emerald-200" aria-hidden="true" />
+                  <span>{t.brandName}</span>
+                </div>
+
+                <div className="ms-hero-content space-y-3" key={`hero-left-${view}`}>
+                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200">
+                    Agriculture · Intelligence · Community
+                  </span>
+                  <h2 className="text-3xl font-extrabold leading-tight">
+                    Grow together.
+                    <br />
+                    Sell smarter.
+                  </h2>
+                  <p className="text-xs leading-relaxed text-emerald-100">
+                    Join farmers, FPO managers, and reviewed buyers building a
+                    more transparent market.
+                  </p>
+                  <div className="grid gap-1.5 pt-1 text-xs text-emerald-50">
+                    <span>• Market price intelligence</span>
+                    <span>• Net realisation after costs</span>
+                    <span>• FPO collective lot pooling</span>
+                  </div>
+                  <button
+                    type="button"
+                    tabIndex={!isSignUp ? -1 : 0}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                      setView("signin");
+                    }}
+                    className="mt-3 min-h-[42px] rounded-full border-2 border-white px-7 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
+                  >
+                    Login
+                  </button>
+                </div>
+
+                <div className="ms-market-card text-white">
+                  <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] text-emerald-100">
+                    <span>MARKET PULSE</span>
+                    <span className="text-emerald-300">●</span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold">
+                    {marketPulse.market} · {marketPulse.commodity}
+                  </p>
+                  <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                    {marketPulse.priceRupees !== null
+                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}`
+                      : "Price unavailable"}
+                    {marketPulse.priceRupees !== null && (
+                      <span className="ml-1 text-xs font-normal text-emerald-100">
+                        / {marketPulse.unit}
+                      </span>
+                    )}
+                  </p>
+                  <div className="mt-2 flex flex-wrap justify-between gap-2 text-[10px] text-emerald-100">
+                    <span>
+                      {marketPulse.isDemo
+                        ? "DEMO DATA"
+                        : marketPulse.source ?? "Source unavailable"}
+                    </span>
+                    <span>{marketPulse.observedOn ?? "Date unavailable"}</span>
+                  </div>
+                  <Link
+                    href="/markets"
+                    tabIndex={!isSignUp ? -1 : 0}
+                    className="mt-2 inline-block text-xs font-semibold text-white underline-offset-2 hover:underline"
+                  >
+                    Explore markets ↗
+                  </Link>
+                </div>
               </div>
 
               {/* Overlay Right Half — visible during Sign In */}
               <div
                 aria-hidden={isSignUp}
                 inert={isSignUp}
-                className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col items-center justify-center px-10 text-center"
+                className="auth-overlay-right relative z-10 flex h-full w-1/2 flex-col justify-between p-9 text-left"
               >
-                <h2 className="text-3xl font-extrabold">Hello there</h2>
-                <p className="mt-3 text-sm leading-relaxed text-emerald-100">
-                  Join MandiSetu as a Farmer, FPO Manager, or Buyer and start
-                  transparent market selling today.
-                </p>
-                <button
-                  type="button"
-                  tabIndex={isSignUp ? -1 : 0}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setStatusMsg(null);
-                    setView("signup");
-                  }}
-                  className="mt-7 min-h-[44px] rounded-full border-2 border-white px-8 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
-                >
-                  Create Account
-                </button>
+                <div className="flex items-center gap-2 text-lg font-extrabold text-white">
+                  <Wheat className="h-5 w-5 text-emerald-200" aria-hidden="true" />
+                  <span>{t.brandName}</span>
+                </div>
+
+                <div className="ms-hero-content space-y-3" key={`hero-right-${view}`}>
+                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200">
+                    Agriculture · Intelligence · Community
+                  </span>
+                  <h2 className="text-3xl font-extrabold leading-tight">
+                    Better markets.
+                    <br />
+                    Better returns.
+                  </h2>
+                  <p className="text-xs leading-relaxed text-emerald-100">
+                    Your agricultural netback opportunities, FPO collective lots,
+                    and buyer offers in one place.
+                  </p>
+                  <div className="grid gap-1.5 pt-1 text-xs text-emerald-50">
+                    <span>• Market price intelligence</span>
+                    <span>• Net realisation after costs</span>
+                    <span>• FPO collective lot pooling</span>
+                  </div>
+                  <button
+                    type="button"
+                    tabIndex={isSignUp ? -1 : 0}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStatusMsg(null);
+                      setView("signup");
+                    }}
+                    className="mt-3 min-h-[42px] rounded-full border-2 border-white px-7 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-white hover:text-[#153F18] transition-colors"
+                  >
+                    Create Account
+                  </button>
+                </div>
+
+                <div className="ms-market-card text-white">
+                  <div className="flex items-center justify-between text-[10px] font-bold tracking-[0.14em] text-emerald-100">
+                    <span>MARKET PULSE</span>
+                    <span className="text-emerald-300">●</span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold">
+                    {marketPulse.market} · {marketPulse.commodity}
+                  </p>
+                  <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                    {marketPulse.priceRupees !== null
+                      ? `₹${marketPulse.priceRupees.toLocaleString("en-IN")}`
+                      : "Price unavailable"}
+                    {marketPulse.priceRupees !== null && (
+                      <span className="ml-1 text-xs font-normal text-emerald-100">
+                        / {marketPulse.unit}
+                      </span>
+                    )}
+                  </p>
+                  <div className="mt-2 flex flex-wrap justify-between gap-2 text-[10px] text-emerald-100">
+                    <span>
+                      {marketPulse.isDemo
+                        ? "DEMO DATA"
+                        : marketPulse.source ?? "Source unavailable"}
+                    </span>
+                    <span>{marketPulse.observedOn ?? "Date unavailable"}</span>
+                  </div>
+                  <Link
+                    href="/markets"
+                    tabIndex={isSignUp ? -1 : 0}
+                    className="mt-2 inline-block text-xs font-semibold text-white underline-offset-2 hover:underline"
+                  >
+                    Explore markets ↗
+                  </Link>
+                </div>
               </div>
             </div>
           </div>

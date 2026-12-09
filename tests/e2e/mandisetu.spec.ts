@@ -139,7 +139,7 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
     const transitionDuration = await overlay.evaluate(
       (el) => getComputedStyle(el).transitionDuration
     );
-    expect(transitionDuration).toContain("0.7s");
+    expect(transitionDuration).toContain("0.58s");
 
     // Switch to Create Account
     await page
