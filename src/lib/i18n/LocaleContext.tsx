@@ -7,7 +7,14 @@ import React, {
   useEffect,
   useState,
 } from "react";
-import { SUPPORTED_LOCALES, type LocaleCode, type UserRole } from "@/domain/types";
+import {
+  SUPPORTED_LOCALES,
+  type ApprovalStatus,
+  type BuyerApplicationDetails,
+  type FpoApplicationDetails,
+  type LocaleCode,
+  type UserRole,
+} from "@/domain/types";
 import {
   getLanguageMeta,
   getTranslations,
@@ -19,8 +26,15 @@ export interface SessionActorClient {
   uid: string;
   displayName: string;
   role: UserRole;
+  requestedRole: UserRole;
+  approvalStatus: ApprovalStatus;
   fpoId?: string;
   buyerOrgId?: string;
+  district?: string;
+  preferredLocale?: string;
+  primaryCommodity?: string;
+  fpoApplication?: FpoApplicationDetails;
+  buyerApplication?: BuyerApplicationDetails;
   isDemoSession: boolean;
   authProvider: "firebase" | "demo_sandbox";
 }

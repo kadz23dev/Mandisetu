@@ -24,7 +24,7 @@ import {
   Users,
   Wheat,
 } from "lucide-react";
-import type { LocaleCode, UserRole } from "@/domain/types";
+import type { ApprovalStatus, LocaleCode, UserRole } from "@/domain/types";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import {
   getFirebaseClient,
@@ -62,7 +62,17 @@ const ROLE_OPTIONS: Array<{
   },
 ];
 
-function getRoleLandingRoute(role: UserRole): string {
+function getRoleLandingRoute(
+  role: UserRole,
+  approvalStatus?: ApprovalStatus
+): string {
+  if (
+    approvalStatus === "pending_fpo_approval" ||
+    approvalStatus === "pending_buyer_review"
+  ) {
+    return "/pending-approval";
+  }
+  if (role === "admin") return "/admin";
   if (role === "fpo_manager") return "/fpo";
   if (role === "buyer") return "/buyers";
   return "/";
@@ -84,6 +94,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [orgName, setOrgName] = useState("");
   const district = "Pune";
 
   const [clientReady, setClientReady] = useState(false);
@@ -140,9 +151,16 @@ export default function LoginPage() {
             }),
           });
           if (res.ok) {
-            const data = (await res.json()) as { actor?: { role?: UserRole } | null };
+            const data = (await res.json()) as {
+              actor?: { role?: UserRole; approvalStatus?: ApprovalStatus } | null;
+            };
             await refreshSession();
-            window.location.assign(getRoleLandingRoute(data.actor?.role ?? resolvedRole));
+            window.location.assign(
+              getRoleLandingRoute(
+                data.actor?.role ?? resolvedRole,
+                data.actor?.approvalStatus
+              )
+            );
           } else {
             const err = (await res.json()) as { error?: { message?: string } };
             setErrorMsg(err.error?.message ?? "Failed to create server session.");
@@ -172,6 +190,7 @@ export default function LoginPage() {
     chosenRole: SelectableRole
   ) => {
     let landingRole: UserRole = chosenRole;
+    let landingApproval: ApprovalStatus | undefined;
     const idToken = await user.getIdToken(true);
     const res = await fetch("/api/auth/session", {
       method: "POST",
@@ -183,16 +202,35 @@ export default function LoginPage() {
         displayName: chosenName || user.displayName || undefined,
         district: district.trim() || "Pune",
         preferredLocale: locale,
+        ...(chosenRole === "fpo_manager"
+          ? {
+              fpoApplication: {
+                orgName: orgName.trim() || `${chosenName || "Applicant"} FPO`,
+                district: district.trim() || "Pune",
+              },
+            }
+          : {}),
+        ...(chosenRole === "buyer"
+          ? {
+              buyerApplication: {
+                businessName: orgName.trim() || `${chosenName || "Applicant"} Traders`,
+                district: district.trim() || "Pune",
+              },
+            }
+          : {}),
       }),
     });
 
     if (res.ok) {
-      const data = (await res.json()) as { actor?: { role?: UserRole } | null };
+      const data = (await res.json()) as {
+        actor?: { role?: UserRole; approvalStatus?: ApprovalStatus } | null;
+      };
       if (data.actor?.role) {
         landingRole = data.actor.role;
       }
+      landingApproval = data.actor?.approvalStatus;
       await refreshSession();
-      window.location.assign(getRoleLandingRoute(landingRole));
+      window.location.assign(getRoleLandingRoute(landingRole, landingApproval));
       return;
     }
 
@@ -729,6 +767,30 @@ export default function LoginPage() {
                     />
                   </div>
                 </div>
+
+                {selectedRole !== "farmer" && (
+                  <div>
+                    <label htmlFor="su-org" className="block text-xs font-semibold">
+                      {selectedRole === "fpo_manager"
+                        ? "FPO Organization Name (Approval Required)"
+                        : "Business / Firm Name (Review Required)"}
+                    </label>
+                    <input
+                      id="su-org"
+                      type="text"
+                      required
+                      tabIndex={!isSignUp ? -1 : 0}
+                      value={orgName}
+                      onChange={(e) => setOrgName(e.target.value)}
+                      placeholder={
+                        selectedRole === "fpo_manager"
+                          ? "e.g. Sahyadri Krishi FPO"
+                          : "e.g. FreshChain Agri Traders"
+                      }
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#E4DFD0] bg-[#FAF8F3] px-3 text-sm"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label

@@ -14,6 +14,7 @@ import type {
   OrderEvent,
   SalesOrder,
   SettlementEntry,
+  UserProfileRecord,
   WeighmentRecord,
 } from "@/domain/types";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
@@ -48,6 +49,7 @@ export interface MemoryStoreState {
   weighments: WeighmentRecord[];
   settlements: SettlementEntry[];
   auditEvents: AuditEvent[];
+  userProfiles: UserProfileRecord[];
 }
 
 const globalForStore = globalThis as unknown as {
@@ -74,6 +76,7 @@ export function getMemoryStore(): MemoryStoreState {
       weighments: structuredClone(SEED_WEIGHMENTS),
       settlements: structuredClone(SEED_SETTLEMENTS),
       auditEvents: structuredClone(SEED_AUDIT_EVENTS),
+      userProfiles: [],
     };
   }
   return globalForStore.__mandisetuStore;

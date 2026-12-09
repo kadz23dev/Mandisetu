@@ -62,11 +62,12 @@ export async function listFarmerPledges(
     all = getMemoryStore().pledges;
   }
 
-  if (actor.role === "admin") return all;
+  if (actor.role === "admin" && actor.approvalStatus === "active") return all;
   if (actor.role === "fpo_manager") {
-    return all.filter((p) => p.fpoId === (actor.fpoId ?? "fpo-sahyadri"));
+    if (actor.approvalStatus !== "active" || !actor.fpoId) return [];
+    return all.filter((p) => p.fpoId === actor.fpoId);
   }
-  if (actor.role === "farmer") {
+  if (actor.role === "farmer" && actor.approvalStatus === "active") {
     return all.filter((p) => p.farmerUserId === actor.uid);
   }
   return [];
@@ -210,11 +211,21 @@ export async function listCollectiveLotsWithReadiness(
   }
 
   const visibleLots = lots.filter((lot) => {
-    if (actor.role === "admin" || actor.role === "farmer") return true;
+    if (actor.role === "admin" && actor.approvalStatus === "active") return true;
     if (actor.role === "fpo_manager") {
-      return lot.fpoId === (actor.fpoId ?? "fpo-sahyadri");
+      return (
+        actor.approvalStatus === "active" &&
+        Boolean(actor.fpoId) &&
+        lot.fpoId === actor.fpoId
+      );
     }
-    return lot.status === "ready" || lot.status === "offered" || lot.status === "matched";
+    if (actor.role === "farmer" && actor.approvalStatus === "active") {
+      return lot.status === "collecting" || lot.status === "ready" || lot.status === "offered";
+    }
+    if (actor.role === "buyer" && actor.approvalStatus === "active") {
+      return lot.status === "ready" || lot.status === "offered" || lot.status === "matched";
+    }
+    return false;
   });
 
   // Pre-group pledges by fpoId and allocations by lotId in O(P + A) single pass
@@ -239,12 +250,19 @@ export async function listCollectiveLotsWithReadiness(
     if (actor.role === "buyer") {
       readiness.compatiblePledges = [];
       readiness.excludedPledges = [];
+    } else if (actor.role === "farmer") {
+      readiness.compatiblePledges = readiness.compatiblePledges.filter(
+        (ep) => ep.pledge.farmerUserId === actor.uid
+      );
+      readiness.excludedPledges = readiness.excludedPledges.filter(
+        (ep) => ep.pledge.farmerUserId === actor.uid
+      );
     }
     return { lot, readiness };
   });
 }
 
-/** Creates a new FPO collective lot. */
+/** Creates a new FPO collective lot (requires active assigned FPO Manager or Admin). */
 export async function createCollectiveLot(
   actor: AuthenticatedActor,
   input: {
@@ -259,13 +277,17 @@ export async function createCollectiveLot(
     pickupArea: string;
     maxPickupRadiusKm: number;
     buyerRequirementId?: string;
+    fpoId?: string;
   }
 ): Promise<CollectiveLot> {
-  const fpoId = actor.fpoId ?? "fpo-sahyadri";
+  if (actor.role !== "admin" && (!actor.fpoId || actor.approvalStatus !== "active")) {
+    throw new Error("Approved FPO organization membership is required to create collective lots.");
+  }
+  const fpoId = actor.role === "admin" ? (input.fpoId ?? actor.fpoId ?? "fpo-sahyadri") : actor.fpoId!;
   const lot: CollectiveLot = {
     id: makeId("lot"),
     fpoId,
-    fpoName: "Sahyadri Krishi Producer Co. (FPO)",
+    fpoName: actor.fpoApplication?.orgName ?? `FPO (${fpoId})`,
     title: input.title,
     commodityId: input.commodityId,
     variety: input.variety,
@@ -465,4 +487,177 @@ export async function allocatePledgeToLotAtomic(
     });
     return { ok: true, allocation, readiness };
   });
+}
+
+/** Allows an approved FPO Manager (own FPO only) or Admin to approve or reject an incoming pledge. */
+export async function decideFarmerPledge(
+  actor: AuthenticatedActor,
+  pledgeId: string,
+  decision: "accepted" | "rejected",
+  reason?: string
+): Promise<RepoResult<{ pledge: FarmerPledge }>> {
+  const applyDecision = (existing: FarmerPledge | null): RepoResult<{ pledge: FarmerPledge }> => {
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Pledge not found." };
+    }
+    if (
+      actor.role !== "admin" &&
+      (actor.role !== "fpo_manager" ||
+        actor.approvalStatus !== "active" ||
+        !actor.fpoId ||
+        existing.fpoId !== actor.fpoId)
+    ) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized for this FPO pledge." };
+    }
+    if (decision === "rejected" && existing.allocatedQuantity > 0) {
+      return {
+        ok: false,
+        status: 409,
+        code: "CONFLICT",
+        message: "Cannot reject a pledge with active lot allocations.",
+      };
+    }
+    return {
+      ok: true,
+      pledge: { ...existing, status: decision, updatedAt: nowIso() },
+    };
+  };
+
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const ref = admin.db.ref(`farmer_pledges/${pledgeId}`);
+    const snap = await ref.get();
+    const res = applyDecision(snap.val() as FarmerPledge | null);
+    if (!res.ok) return res;
+    await ref.set(stripUndefined(res.pledge));
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: res.pledge.fpoId,
+      entityType: "farmer_pledge",
+      entityId: pledgeId,
+      action: decision === "accepted" ? "PLEDGE_APPROVED" : "PLEDGE_REJECTED",
+      summary: `${decision.toUpperCase()} pledge ${pledgeId}${reason ? `: ${reason}` : ""}`,
+    });
+    return res;
+  }
+
+  return withMemoryLock(async () => {
+    const store = getMemoryStore();
+    const idx = store.pledges.findIndex((p) => p.id === pledgeId);
+    const res = applyDecision(idx === -1 ? null : store.pledges[idx]!);
+    if (!res.ok) return res;
+    store.pledges[idx] = res.pledge;
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: res.pledge.fpoId,
+      entityType: "farmer_pledge",
+      entityId: pledgeId,
+      action: decision === "accepted" ? "PLEDGE_APPROVED" : "PLEDGE_REJECTED",
+      summary: `${decision.toUpperCase()} pledge ${pledgeId}${reason ? `: ${reason}` : ""}`,
+    });
+    return res;
+  });
+}
+
+/** Publishes an eligible FPO collective lot to reviewed buyers. */
+export async function publishCollectiveLot(
+  actor: AuthenticatedActor,
+  lotId: string
+): Promise<RepoResult<{ lot: CollectiveLot }>> {
+  const applyPublish = (existing: CollectiveLot | null): RepoResult<{ lot: CollectiveLot }> => {
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Collective lot not found." };
+    }
+    if (
+      actor.role !== "admin" &&
+      (actor.role !== "fpo_manager" ||
+        actor.approvalStatus !== "active" ||
+        !actor.fpoId ||
+        existing.fpoId !== actor.fpoId)
+    ) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized to publish this lot." };
+    }
+    if (existing.status === "matched" || existing.status === "closed" || existing.status === "cancelled") {
+      return {
+        ok: false,
+        status: 409,
+        code: "CONFLICT",
+        message: `Lot in status "${existing.status}" cannot be republished.`,
+      };
+    }
+    return {
+      ok: true,
+      lot: { ...existing, status: "offered", updatedAt: nowIso() },
+    };
+  };
+
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const ref = admin.db.ref(`collective_lots/${lotId}`);
+    const snap = await ref.get();
+    const res = applyPublish(snap.val() as CollectiveLot | null);
+    if (!res.ok) return res;
+    await ref.set(stripUndefined(res.lot));
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: res.lot.fpoId,
+      entityType: "collective_lot",
+      entityId: lotId,
+      action: "LOT_PUBLISHED",
+      summary: `Published collective lot "${res.lot.title}" to reviewed buyers.`,
+    });
+    return res;
+  }
+
+  return withMemoryLock(async () => {
+    const store = getMemoryStore();
+    const idx = store.lots.findIndex((l) => l.id === lotId);
+    const res = applyPublish(idx === -1 ? null : store.lots[idx]!);
+    if (!res.ok) return res;
+    store.lots[idx] = res.lot;
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: res.lot.fpoId,
+      entityType: "collective_lot",
+      entityId: lotId,
+      action: "LOT_PUBLISHED",
+      summary: `Published collective lot "${res.lot.title}" to reviewed buyers.`,
+    });
+    return res;
+  });
+}
+
+/** Lists registered/participating farmers for an FPO organization. */
+export async function listFpoMembers(
+  actor: AuthenticatedActor
+): Promise<Array<{ uid: string; displayName: string; district?: string; pledgeCount: number }>> {
+  if (
+    actor.role !== "admin" &&
+    (actor.role !== "fpo_manager" || actor.approvalStatus !== "active" || !actor.fpoId)
+  ) {
+    return [];
+  }
+  const pledges = await listFarmerPledges(actor);
+  const byMember = new Map<
+    string,
+    { uid: string; displayName: string; district?: string; pledgeCount: number }
+  >();
+  for (const p of pledges) {
+    const existing = byMember.get(p.farmerUserId);
+    if (existing) {
+      existing.pledgeCount += 1;
+    } else {
+      byMember.set(p.farmerUserId, {
+        uid: p.farmerUserId,
+        displayName: p.farmerAlias,
+        district: p.pickupArea,
+        pledgeCount: 1,
+      });
+    }
+  }
+  return Array.from(byMember.values());
 }

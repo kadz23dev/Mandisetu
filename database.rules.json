@@ -6,9 +6,12 @@
     "users": {
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('users/' + auth.uid + '/role').val() === 'admin')",
-        ".write": "auth != null && (auth.uid === $uid || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
         "role": {
-          ".validate": "newData.isString() && (newData.val() === 'farmer' || newData.val() === 'fpo_manager' || newData.val() === 'buyer' || (newData.val() === 'admin' && root.child('users/' + auth.uid + '/role').val() === 'admin'))"
+          ".validate": "newData.isString() && (newData.val() === 'farmer' || newData.val() === 'fpo_manager' || newData.val() === 'buyer' || newData.val() === 'admin')"
+        },
+        "approvalStatus": {
+          ".validate": "newData.isString() && newData.val().matches(/^(active|pending_fpo_approval|pending_buyer_review|rejected|suspended)$/)"
         },
         "preferredLocale": {
           ".validate": "newData.isString() && newData.val().matches(/^(mr|hi|en|gu|pa|ta|te|kn|bn|or|ml)$/)"
@@ -73,9 +76,9 @@
     "buyer_profiles": {
       ".read": "auth != null",
       "$orgId": {
-        ".write": "auth != null && (root.child('buyer_members/' + $orgId + '/' + auth.uid).exists() || root.child('users/' + auth.uid + '/role').val() === 'admin')",
+        ".write": "auth != null && root.child('users/' + auth.uid + '/role').val() === 'admin'",
         "reviewStatus": {
-          ".validate": "newData.isString() && newData.val().matches(/^(unreviewed|documents_submitted|platform_reviewed|rejected|suspended)$/) && (root.child('users/' + auth.uid + '/role').val() === 'admin' || (!data.exists() && newData.val() === 'unreviewed') || (data.val() === newData.val()))"
+          ".validate": "newData.isString() && newData.val().matches(/^(unreviewed|documents_submitted|platform_reviewed|rejected|suspended)$/)"
         }
       }
     },

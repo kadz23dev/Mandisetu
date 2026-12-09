@@ -5,11 +5,14 @@ const CORE_ROUTES = [
   "/",
   "/markets",
   "/netback",
+  "/pledges",
   "/fpo",
   "/buyers",
   "/orders",
   "/advisor",
   "/account",
+  "/pending-approval",
+  "/admin",
   "/login",
 ];
 
@@ -37,14 +40,16 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
   test("demonstrates 11-language switch preserving form state + full Farmer-FPO-Buyer-Settlement workflow", async ({
     page,
   }) => {
-    // 1. Dashboard loads in Marathi with Pune netback recommendation + Guided steps + Escape modal keyboard test
+    // 1. In Live Firebase mode, unauthenticated / redirects cleanly to /login; in Demo Sandbox, Dashboard loads
     await page.goto("/");
     await expect(page.getByText("MandiSetu").first()).toBeVisible();
-    await expect(page.getByText("₹2,420").first()).toBeVisible();
-    await page.getByRole("banner").getByRole("button", { name: /बोलवा|Speak/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toBeHidden();
+    if (!new URL(page.url()).pathname.startsWith("/login")) {
+      await expect(page.getByText("₹2,420").first()).toBeVisible();
+      await page.getByRole("banner").getByRole("button", { name: /बोलवा|Speak/i }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toBeHidden();
+    }
 
     // 1b. Market Price Intelligence grade filter -> Netback link
     await page.goto("/markets");
@@ -70,16 +75,10 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
 
     await langSelect.selectOption("en");
 
-    // 3. Submit farmer pledge & test FPO collective lot allocation (Demo Sandbox) OR verify auth gate (Live Firebase)
+    // 3. Protected routes redirect to /login in Live Firebase mode; in Demo Sandbox, Farmer is denied /fpo (403) and uses /pledges
     await page.goto("/fpo");
     await page.waitForLoadState("networkidle");
-    const loginPrompt = page.getByRole("link", {
-      name: /Open Login Page/i,
-    });
-    await expect(page.locator("#plg-qty").or(loginPrompt)).toBeVisible();
-    if (await loginPrompt.isVisible()) {
-      await expect(loginPrompt).toBeVisible();
-      await page.goto("/login");
+    if (new URL(page.url()).pathname.startsWith("/login")) {
       await expect(
         page.getByRole("button", { name: /Login|Sign In/i }).first()
       ).toBeVisible();
@@ -87,16 +86,18 @@ test.describe("MandiSetu E2E & Accessibility Suite", () => {
         page.getByRole("button", { name: /Sign Up|Create Account/i }).first()
       ).toBeVisible();
     } else {
-      await page.locator("#plg-qty").fill("10");
-      await page.locator("#plg-area").fill("Khed, Pune");
-      await page.getByRole("button", { name: /Submit FPO Pledge/i }).click();
+      await expect(page.getByText(/403 — Access Restricted/i)).toBeVisible();
+      // Farmer submits pledge on /pledges
+      await page.goto("/pledges");
+      await page.locator("#fp-qty").fill("10");
+      await page.locator("#fp-area").fill("Khed, Pune");
+      await page.getByRole("button", { name: /Submit.*Pledge/i }).click();
       await expect(page.getByText(/submitted/i).first()).toBeVisible();
 
-      // Switch to FPO Manager and verify excluded incompatible Grade C pledge is flagged
-      await page
-        .locator("#main-content")
-        .getByRole("button", { name: "FPO Manager" })
-        .click();
+      // Switch to FPO Manager via /account and verify excluded incompatible Grade C pledge is flagged on /fpo
+      await page.goto("/account");
+      await page.getByRole("button", { name: "FPO Manager" }).click();
+      await page.goto("/fpo");
       await expect(page.getByText(/GRADE_MISMATCH/i).first()).toBeVisible();
 
       // 4. Buyer Marketplace & Offer Acceptance

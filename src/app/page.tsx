@@ -21,7 +21,8 @@ export default async function HomePage() {
     uid: "public-preview",
     displayName: "Guest Farmer",
     role: "farmer" as const,
-    fpoId: "fpo-sahyadri",
+    requestedRole: "farmer" as const,
+    approvalStatus: "active" as const,
     isDemoSession: true,
     authProvider: "demo_sandbox" as const,
   };
@@ -31,7 +32,7 @@ export default async function HomePage() {
     listCollectiveLotsWithReadiness(actor),
     listFarmerPledges(actor),
     listOrdersWorkspace(actor),
-    listBuyersAndRequirements(),
+    listBuyersAndRequirements(actor),
   ]);
 
   const sellingOptions = buildDefaultSellingOptionsForCommodity(

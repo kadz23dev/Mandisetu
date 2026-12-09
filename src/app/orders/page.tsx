@@ -11,6 +11,7 @@ import type {
   SettlementEntry,
   WeighmentRecord,
 } from "@/domain/types";
+import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
@@ -132,6 +133,7 @@ export default function OrdersPage() {
   }, [settlements]);
 
   return (
+    <RolePageGuard allowedRoles={["farmer", "fpo_manager", "buyer", "admin"]}>
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -387,5 +389,6 @@ export default function OrdersPage() {
         );
       })}
     </div>
+    </RolePageGuard>
   );
 }

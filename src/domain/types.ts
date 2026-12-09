@@ -16,6 +16,44 @@ export type LocaleCode = (typeof SUPPORTED_LOCALES)[number];
 
 export type UserRole = "farmer" | "fpo_manager" | "buyer" | "admin";
 
+export type ApprovalStatus =
+  | "active"
+  | "pending_fpo_approval"
+  | "pending_buyer_review"
+  | "rejected"
+  | "suspended";
+
+export interface FpoApplicationDetails {
+  orgName: string;
+  district: string;
+  registrationNumber?: string;
+}
+
+export interface BuyerApplicationDetails {
+  businessName: string;
+  district: string;
+  licenseNumber?: string;
+  businessType?: string;
+}
+
+export interface UserProfileRecord {
+  uid: string;
+  displayName: string;
+  role: UserRole;
+  requestedRole: UserRole;
+  approvalStatus: ApprovalStatus;
+  fpoId?: string | null;
+  buyerOrgId?: string | null;
+  district?: string;
+  preferredLocale?: LocaleCode;
+  primaryCommodity?: string;
+  fpoApplication?: FpoApplicationDetails;
+  buyerApplication?: BuyerApplicationDetails;
+  reviewNote?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export type WeightUnit = "kg" | "quintal" | "tonne";
 
 export type PriceSourceType = "official_agmarknet" | "buyer_quotation" | "synthetic_demo";
@@ -50,6 +88,7 @@ export type PledgeStatus =
   | "allocated"
   | "collected"
   | "released"
+  | "rejected"
   | "cancelled";
 
 export type LotStatus =
@@ -300,6 +339,8 @@ export interface BuyerProfile {
   orgName: string;
   district: string;
   state: string;
+  businessType?: string;
+  licenseReference?: string;
   reviewStatus: BuyerReviewStatus;
   reviewNote: string;
   reviewedAt?: string;

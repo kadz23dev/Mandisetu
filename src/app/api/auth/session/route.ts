@@ -1,7 +1,12 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { UserRole } from "@/domain/types";
+import type {
+  ApprovalStatus,
+  BuyerApplicationDetails,
+  FpoApplicationDetails,
+  UserRole,
+} from "@/domain/types";
 import { getFirebaseAdmin, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import { apiError, zodValidationError } from "@/lib/security/api-response";
 import {
@@ -14,6 +19,20 @@ import {
 } from "@/lib/security/auth-guard";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { verifySameOriginIfPresent } from "@/lib/security/route-helpers";
+import { sanitizeUserText } from "@/lib/security/sanitize";
+
+const FpoApplicationSchema = z.object({
+  orgName: z.string().min(2).max(120),
+  district: z.string().min(2).max(80),
+  registrationNumber: z.string().max(80).optional(),
+});
+
+const BuyerApplicationSchema = z.object({
+  businessName: z.string().min(2).max(120),
+  district: z.string().min(2).max(80),
+  licenseNumber: z.string().max(80).optional(),
+  businessType: z.string().max(60).optional(),
+});
 
 const SessionPostSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -23,6 +42,8 @@ const SessionPostSchema = z.discriminatedUnion("mode", [
     displayName: z.string().min(2).max(80).optional(),
     district: z.string().min(2).max(80).optional(),
     preferredLocale: z.string().min(2).max(10).optional(),
+    fpoApplication: FpoApplicationSchema.optional(),
+    buyerApplication: BuyerApplicationSchema.optional(),
   }),
   z.object({
     mode: z.literal("demo_sandbox"),
@@ -82,58 +103,102 @@ export async function POST(request: Request) {
       const existingSnap = await userRef.get();
 
       let finalRole: UserRole;
+      let finalRequestedRole: UserRole;
+      let finalApprovalStatus: ApprovalStatus;
       let finalName: string;
       let finalFpoId: string | undefined;
       let finalBuyerOrgId: string | undefined;
+      let finalFpoApp: FpoApplicationDetails | undefined;
+      let finalBuyerApp: BuyerApplicationDetails | undefined;
 
       if (!existingSnap.exists()) {
-        // Initial non-admin role registration bound securely on first session creation
+        // Initial non-admin registration: never grant shared FPO or Buyer orgs automatically.
         const requestedRole = parsed.data.role ?? "farmer";
         finalRole = requestedRole;
-        finalName =
-          parsed.data.displayName || decoded.name || decoded.email || "Farmer";
-        const fpoId =
-          requestedRole === "fpo_manager" || requestedRole === "farmer"
-            ? "fpo-sahyadri"
-            : null;
-        const buyerOrgId =
-          requestedRole === "buyer" ? "buyer-freshchain" : null;
-        finalFpoId = fpoId ?? undefined;
-        finalBuyerOrgId = buyerOrgId ?? undefined;
+        finalRequestedRole = requestedRole;
+        finalName = sanitizeUserText(
+          parsed.data.displayName || decoded.name || decoded.email || "Farmer",
+          80
+        );
+        finalApprovalStatus =
+          requestedRole === "fpo_manager"
+            ? "pending_fpo_approval"
+            : requestedRole === "buyer"
+              ? "pending_buyer_review"
+              : "active";
+
+        if (requestedRole === "fpo_manager") {
+          finalFpoApp = {
+            orgName: sanitizeUserText(
+              parsed.data.fpoApplication?.orgName || `${finalName} FPO`,
+              120
+            ),
+            district: sanitizeUserText(
+              parsed.data.fpoApplication?.district || parsed.data.district || "Pune",
+              80
+            ),
+            registrationNumber: parsed.data.fpoApplication?.registrationNumber
+              ? sanitizeUserText(parsed.data.fpoApplication.registrationNumber, 80)
+              : undefined,
+          };
+        }
+        if (requestedRole === "buyer") {
+          finalBuyerApp = {
+            businessName: sanitizeUserText(
+              parsed.data.buyerApplication?.businessName || `${finalName} Traders`,
+              120
+            ),
+            district: sanitizeUserText(
+              parsed.data.buyerApplication?.district || parsed.data.district || "Pune",
+              80
+            ),
+            licenseNumber: parsed.data.buyerApplication?.licenseNumber
+              ? sanitizeUserText(parsed.data.buyerApplication.licenseNumber, 80)
+              : undefined,
+            businessType: parsed.data.buyerApplication?.businessType
+              ? sanitizeUserText(parsed.data.buyerApplication.businessType, 60)
+              : undefined,
+          };
+        }
 
         await userRef.set({
           uid: decoded.uid,
           displayName: finalName,
-          role: requestedRole,
-          fpoId,
-          buyerOrgId,
-          district: parsed.data.district ?? "Pune",
+          role: finalRole,
+          requestedRole: finalRequestedRole,
+          approvalStatus: finalApprovalStatus,
+          fpoId: null,
+          buyerOrgId: null,
+          district: sanitizeUserText(parsed.data.district ?? "Pune", 80),
           preferredLocale: parsed.data.preferredLocale ?? "mr",
+          ...(finalFpoApp ? { fpoApplication: finalFpoApp } : {}),
+          ...(finalBuyerApp ? { buyerApplication: finalBuyerApp } : {}),
           createdAt: new Date().toISOString(),
         });
-        if (fpoId) {
-          await admin.db.ref(`fpo_members/${fpoId}/${decoded.uid}`).set(true);
-        }
-        if (buyerOrgId) {
-          await admin.db
-            .ref(`buyer_members/${buyerOrgId}/${decoded.uid}`)
-            .set(true);
-        }
       } else {
+        // Existing account: preserve server-authoritative role, approvalStatus, and org membership
         const profile = existingSnap.val() as {
           role?: UserRole;
+          requestedRole?: UserRole;
+          approvalStatus?: ApprovalStatus;
           displayName?: string;
           fpoId?: string;
           buyerOrgId?: string;
+          fpoApplication?: FpoApplicationDetails;
+          buyerApplication?: BuyerApplicationDetails;
         } | null;
         finalRole = profile?.role ?? "farmer";
+        finalRequestedRole = profile?.requestedRole ?? finalRole;
+        finalApprovalStatus = profile?.approvalStatus ?? "active";
         finalName =
           profile?.displayName ||
           decoded.name ||
           decoded.email ||
           "MandiSetu User";
-        finalFpoId = profile?.fpoId;
-        finalBuyerOrgId = profile?.buyerOrgId;
+        finalFpoId = profile?.fpoId || undefined;
+        finalBuyerOrgId = profile?.buyerOrgId || undefined;
+        finalFpoApp = profile?.fpoApplication;
+        finalBuyerApp = profile?.buyerApplication;
 
         if (parsed.data.preferredLocale) {
           await userRef.update({
@@ -160,8 +225,12 @@ export async function POST(request: Request) {
         uid: decoded.uid,
         displayName: finalName,
         role: finalRole,
+        requestedRole: finalRequestedRole,
+        approvalStatus: finalApprovalStatus,
         fpoId: finalFpoId,
         buyerOrgId: finalBuyerOrgId,
+        fpoApplication: finalFpoApp,
+        buyerApplication: finalBuyerApp,
         isDemoSession: false,
         authProvider: "firebase",
       };

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { toPaise } from "@/domain/money";
 import { apiError } from "@/lib/security/api-response";
 import { resolveActor } from "@/lib/security/auth-guard";
+import { requireApprovedBuyer } from "@/lib/security/permissions";
 import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import {
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
   if (!actor) {
     return apiError(401, "UNAUTHENTICATED", "Authentication required.");
   }
-  const data = await listBuyersAndRequirements();
+  const data = await listBuyersAndRequirements(actor);
   return NextResponse.json(data);
 }
 
@@ -53,6 +54,9 @@ export async function POST(request: Request) {
     { scope: "buyer-req", maxRequests: 15, windowMs: 60_000 }
   );
   if (!auth.ok) return auth.response;
+
+  const buyerCheck = requireApprovedBuyer(auth.actor);
+  if (buyerCheck) return buyerCheck;
 
   const parsed = await parseJsonBody(request, CreateRequirementSchema);
   if (!parsed.ok) return parsed.response;

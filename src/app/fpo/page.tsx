@@ -14,6 +14,7 @@ import type {
   LotReadinessSummary,
   WeightUnit,
 } from "@/domain/types";
+import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
@@ -27,6 +28,9 @@ export default function FpoCollectivePage() {
   const { t, actor, firebaseConfigured, switchDemoRole } = useAppContext();
   const [lots, setLots] = useState<LotWithReadiness[]>([]);
   const [pledges, setPledges] = useState<FarmerPledge[]>([]);
+  const [members, setMembers] = useState<
+    Array<{ uid: string; displayName: string; district?: string; pledgeCount: number }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,9 +55,10 @@ export default function FpoCollectivePage() {
     setLoading(true);
     setError(null);
     try {
-      const [lotsRes, pledgesRes] = await Promise.all([
+      const [lotsRes, pledgesRes, membersRes] = await Promise.all([
         fetch("/api/fpo/lots", { cache: "no-store" }),
         fetch("/api/farmer/pledges", { cache: "no-store" }),
+        fetch("/api/fpo/members", { cache: "no-store" }),
       ]);
       if (lotsRes.ok) {
         const ld = (await lotsRes.json()) as { lots: LotWithReadiness[] };
@@ -62,6 +67,17 @@ export default function FpoCollectivePage() {
       if (pledgesRes.ok) {
         const pd = (await pledgesRes.json()) as { pledges: FarmerPledge[] };
         setPledges(pd.pledges);
+      }
+      if (membersRes.ok) {
+        const md = (await membersRes.json()) as {
+          members: Array<{
+            uid: string;
+            displayName: string;
+            district?: string;
+            pledgeCount: number;
+          }>;
+        };
+        setMembers(md.members);
       }
     } catch {
       setError("Failed to load FPO collective workspace.");
@@ -151,6 +167,7 @@ export default function FpoCollectivePage() {
   };
 
   return (
+    <RolePageGuard allowedRoles={["fpo_manager", "admin"]}>
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -410,6 +427,23 @@ export default function FpoCollectivePage() {
                     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
                       {lot.status.toUpperCase()}
                     </span>
+                    {(lot.status === "collecting" || lot.status === "ready") && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await fetch(`/api/fpo/lots/${lot.id}/publish`, {
+                            method: "POST",
+                          });
+                          if (res.ok) {
+                            setFeedback(`Lot "${lot.title}" published to reviewed buyers.`);
+                            await loadWorkspace();
+                          }
+                        }}
+                        className="min-h-[32px] rounded-full bg-[#1B5E20] px-3 text-[11px] font-bold text-white hover:bg-[#144718]"
+                      >
+                        Publish to Buyers →
+                      </button>
+                    )}
                   </div>
                   <h3 className="mt-2 text-xl font-extrabold text-[#153F18]">
                     {lot.title}
@@ -571,7 +605,48 @@ export default function FpoCollectivePage() {
                         {p.status}
                       </span>
                     </td>
-                    <td className="py-2.5 pl-3 text-right">
+                    <td className="py-2.5 pl-3 text-right space-x-2">
+                      {p.status === "submitted" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch(`/api/fpo/pledges/${p.id}/decision`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ decision: "accepted" }),
+                              });
+                              if (res.ok) {
+                                setFeedback(`Approved pledge ${p.id}.`);
+                                await loadWorkspace();
+                              }
+                            }}
+                            className="min-h-[36px] rounded-lg bg-[#1B5E20] px-3 text-xs font-semibold text-white hover:bg-[#144718]"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch(`/api/fpo/pledges/${p.id}/decision`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  decision: "rejected",
+                                  reason: "Quality or schedule incompatible",
+                                }),
+                              });
+                              if (res.ok) {
+                                setFeedback(`Rejected pledge ${p.id}.`);
+                                await loadWorkspace();
+                              }
+                            }}
+                            className="min-h-[36px] rounded-lg border border-amber-400 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-50"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
                       {p.allocatedQuantity === 0 && p.status !== "cancelled" && (
                         <button
                           type="button"
@@ -589,6 +664,27 @@ export default function FpoCollectivePage() {
           </div>
         </section>
       )}
+
+      {/* Registered / Participating FPO Members */}
+      <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+        <h3 className="text-lg font-extrabold text-[#153F18]">
+          FPO Participating Members ({members.length})
+        </h3>
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {members.map((m) => (
+            <div
+              key={m.uid}
+              className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-3.5 text-sm"
+            >
+              <p className="font-bold text-[#153F18]">{m.displayName}</p>
+              <p className="text-xs text-[#4B574B]">
+                {m.district ?? "Maharashtra"} • {m.pledgeCount} pledge(s)
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
+    </RolePageGuard>
   );
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { toPaise } from "@/domain/money";
 import { apiError } from "@/lib/security/api-response";
+import { requireApprovedBuyer } from "@/lib/security/permissions";
 import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import { submitBuyerOffer } from "@/lib/store/repository";
@@ -27,6 +28,9 @@ export async function POST(
   );
   if (!auth.ok) return auth.response;
 
+  const buyerCheck = requireApprovedBuyer(auth.actor);
+  if (buyerCheck) return buyerCheck;
+
   const { id: lotId } = await context.params;
   const parsed = await parseJsonBody(request, SubmitOfferSchema);
   if (!parsed.ok) return parsed.response;
@@ -42,7 +46,11 @@ export async function POST(
   });
 
   if (!result.ok) {
-    return apiError(result.status, "NOT_FOUND", result.message);
+    return apiError(
+      result.status,
+      result.status === 403 ? "FORBIDDEN" : "NOT_FOUND",
+      result.message
+    );
   }
   return NextResponse.json({ offer: result.offer }, { status: 201 });
 }

@@ -30,6 +30,38 @@ export default function AccountPage() {
   } = useAppContext();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [editName, setEditName] = useState(actor?.displayName ?? "");
+  const [editDistrict, setEditDistrict] = useState(actor?.district ?? "Pune");
+  const [editCommodity, setEditCommodity] = useState(
+    actor?.primaryCommodity ?? "onion"
+  );
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/account/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: editName.trim() || undefined,
+          district: editDistrict.trim() || undefined,
+          preferredLocale: locale,
+          primaryCommodity: editCommodity.trim() || undefined,
+        }),
+      });
+      if (res.ok) {
+        await refreshSession();
+        setMessage("Personal profile saved.");
+      } else {
+        const err = (await res.json()) as { error?: { message?: string } };
+        setMessage(err.error?.message ?? "Could not update profile.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleSignOut = async () => {
     setBusy(true);
@@ -144,6 +176,69 @@ export default function AccountPage() {
             ))}
           </select>
         </div>
+
+        {/* Permitted Personal Profile Form (Cannot modify role or org membership) */}
+        {actor && (
+          <form
+            onSubmit={(e) => void handleSaveProfile(e)}
+            className="border-t border-[#ECE7DA] pt-4 space-y-3"
+          >
+            <p className="text-sm font-bold text-[#153F18]">
+              Personal Profile Details
+            </p>
+            <p className="text-xs text-[#4B574B]">
+              Approval Status: <strong>{actor.approvalStatus}</strong>
+              {actor.fpoId ? ` • FPO: ${actor.fpoId}` : ""}
+              {actor.buyerOrgId ? ` • Buyer Org: ${actor.buyerOrgId}` : ""}
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label htmlFor="prof-name" className="block text-xs font-semibold">
+                  Display Name
+                </label>
+                <input
+                  id="prof-name"
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder={actor.displayName}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="prof-dist" className="block text-xs font-semibold">
+                  District
+                </label>
+                <input
+                  id="prof-dist"
+                  type="text"
+                  value={editDistrict}
+                  onChange={(e) => setEditDistrict(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="prof-comm" className="block text-xs font-semibold">
+                  Primary Commodity
+                </label>
+                <input
+                  id="prof-comm"
+                  type="text"
+                  value={editCommodity}
+                  onChange={(e) => setEditCommodity(e.target.value)}
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[42px] rounded-xl bg-[#1B5E20] px-5 text-xs font-bold text-white hover:bg-[#144718]"
+            >
+              Save Profile
+            </button>
+          </form>
+        )}
 
         {/* Preview Role Switch (only when Firebase Admin isn't active) */}
         {!firebaseConfigured && (

@@ -54,6 +54,17 @@ export async function requireActorAndRole(
     };
   }
 
+  if (actor.approvalStatus !== "active") {
+    return {
+      ok: false,
+      response: apiError(
+        403,
+        "APPROVAL_REQUIRED",
+        `Account approval status "${actor.approvalStatus}" prevents this operation.`
+      ),
+    };
+  }
+
   if (!hasAllowedRole(actor, allowedRoles)) {
     return {
       ok: false,
@@ -61,6 +72,28 @@ export async function requireActorAndRole(
         403,
         "FORBIDDEN",
         "Your active role is not authorized for this action."
+      ),
+    };
+  }
+
+  if (actor.role === "fpo_manager" && allowedRoles.includes("fpo_manager") && !allowedRoles.includes("farmer") && !actor.fpoId) {
+    return {
+      ok: false,
+      response: apiError(
+        403,
+        "FPO_APPROVAL_REQUIRED",
+        "An approved FPO organization assignment is required."
+      ),
+    };
+  }
+
+  if (actor.role === "buyer" && allowedRoles.includes("buyer") && !actor.buyerOrgId) {
+    return {
+      ok: false,
+      response: apiError(
+        403,
+        "BUYER_REVIEW_REQUIRED",
+        "An approved buyer organization assignment is required."
       ),
     };
   }

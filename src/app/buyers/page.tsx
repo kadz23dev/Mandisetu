@@ -11,6 +11,7 @@ import type {
   BuyerReviewStatus,
   CollectiveLot,
 } from "@/domain/types";
+import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SignInPromptCard } from "@/components/auth/SignInPromptCard";
 import { VoiceMicButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
@@ -54,6 +55,13 @@ export default function BuyersPage() {
   const [offerQuality, setOfferQuality] = useState("Grade A Red Nasik, <=2% moisture loss");
   const [offerPickup, setOfferPickup] = useState("Buyer pickup from FPO hub");
   const [offerPayment, setOfferPayment] = useState("48h NEFT after weighbridge slip");
+
+  // Buyer create purchase requirement form
+  const [reqCommodity, setReqCommodity] = useState("onion");
+  const [reqVariety, setReqVariety] = useState("Red Nasik");
+  const [reqQty, setReqQty] = useState(100);
+  const [reqArea, setReqArea] = useState("Vashi APMC, Navi Mumbai");
+  const reqPrice = 2680;
 
   const loadData = useCallback(async () => {
     if (firebaseConfigured && !actor) {
@@ -165,6 +173,7 @@ export default function BuyersPage() {
   };
 
   return (
+    <RolePageGuard allowedRoles={["farmer", "fpo_manager", "buyer", "admin"]}>
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -319,13 +328,51 @@ export default function BuyersPage() {
 
                 {off.status === "submitted" &&
                   (actor?.role === "fpo_manager" || actor?.role === "admin") && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleAcceptOffer(off.id)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Accept Offer</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await fetch(`/api/fpo/offers/${off.id}/reject`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ reason: "Terms declined by FPO" }),
+                          });
+                          if (res.ok) {
+                            setFeedback(`Offer ${off.id} rejected.`);
+                            await loadData();
+                          }
+                        }}
+                        className="inline-flex min-h-[44px] items-center rounded-xl border border-red-300 bg-white px-4 text-xs font-bold text-red-900 hover:bg-red-50"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                {off.status === "submitted" &&
+                  actor?.role === "buyer" &&
+                  actor.buyerOrgId === off.buyerOrgId && (
                     <button
                       type="button"
-                      onClick={() => void handleAcceptOffer(off.id)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+                      onClick={async () => {
+                        const res = await fetch(`/api/buyer/offers/${off.id}/withdraw`, {
+                          method: "POST",
+                        });
+                        if (res.ok) {
+                          setFeedback(`Offer ${off.id} withdrawn.`);
+                          await loadData();
+                        }
+                      }}
+                      className="inline-flex min-h-[40px] items-center rounded-xl border border-amber-400 bg-white px-3 text-xs font-bold text-amber-900 hover:bg-amber-50"
                     >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>Accept Offer</span>
+                      Withdraw Offer
                     </button>
                   )}
               </div>
@@ -555,6 +602,104 @@ export default function BuyersPage() {
           </form>
         </section>
       )}
+
+      {/* Approved Buyer: Publish Purchase Requirement */}
+      {(actor?.role === "buyer" || actor?.role === "admin") && (
+        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+          <h3 className="text-lg font-extrabold text-[#153F18]">
+            Publish Purchase Requirement
+          </h3>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setError(null);
+              setFeedback(null);
+              const res = await fetch("/api/buyer/marketplace", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  commodityId: reqCommodity,
+                  varietySpec: reqVariety,
+                  acceptedGrades: ["Grade A"],
+                  quantityMinQuintal: Math.max(10, Math.round(reqQty * 0.5)),
+                  quantityTargetQuintal: reqQty,
+                  deliveryArea: reqArea,
+                  deliveryWindowStart: "2026-12-10",
+                  deliveryWindowEnd: "2026-12-20",
+                  offeredPriceRupeesPerQuintal: reqPrice,
+                  terms: "48h NEFT after weighbridge slip",
+                  expiresAt: "2026-12-30T23:59:59Z",
+                }),
+              });
+              const data = (await res.json()) as { error?: { message?: string } };
+              if (!res.ok) {
+                setError(data.error?.message ?? "Failed to publish requirement.");
+                return;
+              }
+              setFeedback("Purchase requirement published.");
+              await loadData();
+            }}
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5 items-end"
+          >
+            <div>
+              <label htmlFor="req-comm" className="block text-xs font-semibold">
+                Commodity
+              </label>
+              <input
+                id="req-comm"
+                type="text"
+                value={reqCommodity}
+                onChange={(e) => setReqCommodity(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="req-var" className="block text-xs font-semibold">
+                Variety
+              </label>
+              <input
+                id="req-var"
+                type="text"
+                value={reqVariety}
+                onChange={(e) => setReqVariety(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="req-qty" className="block text-xs font-semibold">
+                Target Qty (qtl)
+              </label>
+              <input
+                id="req-qty"
+                type="number"
+                min="1"
+                value={reqQty}
+                onChange={(e) => setReqQty(Number(e.target.value))}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="req-area" className="block text-xs font-semibold">
+                Delivery Location
+              </label>
+              <input
+                id="req-area"
+                type="text"
+                value={reqArea}
+                onChange={(e) => setReqArea(e.target.value)}
+                className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D8D3C4] bg-[#FAF8F3] px-3 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="min-h-[42px] rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
+            >
+              Post Requirement
+            </button>
+          </form>
+        </section>
+      )}
     </div>
+    </RolePageGuard>
   );
 }

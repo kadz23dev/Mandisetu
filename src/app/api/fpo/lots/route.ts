@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "@/lib/security/api-response";
 import { resolveActor } from "@/lib/security/auth-guard";
+import { requireApprovedFpoManager } from "@/lib/security/permissions";
 import { parseJsonBody, requireActorAndRole } from "@/lib/security/route-helpers";
 import { sanitizeUserText } from "@/lib/security/sanitize";
 import {
@@ -39,6 +40,9 @@ export async function POST(request: Request) {
     { scope: "create-lot", maxRequests: 15, windowMs: 60_000 }
   );
   if (!auth.ok) return auth.response;
+
+  const fpoCheck = requireApprovedFpoManager(auth.actor);
+  if (fpoCheck) return fpoCheck;
 
   const parsed = await parseJsonBody(request, CreateLotSchema);
   if (!parsed.ok) return parsed.response;

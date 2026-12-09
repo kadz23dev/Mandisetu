@@ -1,15 +1,27 @@
 import "server-only";
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import type { UserRole } from "@/domain/types";
+import type {
+  ApprovalStatus,
+  BuyerApplicationDetails,
+  FpoApplicationDetails,
+  UserRole,
+} from "@/domain/types";
 import { getFirebaseAdmin, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 
 export interface AuthenticatedActor {
   uid: string;
   displayName: string;
   role: UserRole;
+  requestedRole: UserRole;
+  approvalStatus: ApprovalStatus;
   fpoId?: string;
   buyerOrgId?: string;
+  district?: string;
+  preferredLocale?: string;
+  primaryCommodity?: string;
+  fpoApplication?: FpoApplicationDetails;
+  buyerApplication?: BuyerApplicationDetails;
   isDemoSession: boolean;
   authProvider: "firebase" | "demo_sandbox";
 }
@@ -22,7 +34,11 @@ const DEMO_USERS: Record<UserRole, AuthenticatedActor> = {
     uid: "demo-farmer-1",
     displayName: "Ramesh Patil (Demo Farmer)",
     role: "farmer",
-    fpoId: "fpo-sahyadri",
+    requestedRole: "farmer",
+    approvalStatus: "active",
+    district: "Pune",
+    preferredLocale: "mr",
+    primaryCommodity: "onion",
     isDemoSession: true,
     authProvider: "demo_sandbox",
   },
@@ -30,7 +46,11 @@ const DEMO_USERS: Record<UserRole, AuthenticatedActor> = {
     uid: "demo-fpo-mgr-1",
     displayName: "Sunita Deshmukh (Demo FPO Manager)",
     role: "fpo_manager",
+    requestedRole: "fpo_manager",
+    approvalStatus: "active",
     fpoId: "fpo-sahyadri",
+    district: "Pune",
+    preferredLocale: "mr",
     isDemoSession: true,
     authProvider: "demo_sandbox",
   },
@@ -38,7 +58,11 @@ const DEMO_USERS: Record<UserRole, AuthenticatedActor> = {
     uid: "demo-buyer-1",
     displayName: "FreshChain Agri Traders (Demo Buyer)",
     role: "buyer",
+    requestedRole: "buyer",
+    approvalStatus: "active",
     buyerOrgId: "buyer-freshchain",
+    district: "Mumbai",
+    preferredLocale: "en",
     isDemoSession: true,
     authProvider: "demo_sandbox",
   },
@@ -46,6 +70,8 @@ const DEMO_USERS: Record<UserRole, AuthenticatedActor> = {
     uid: "demo-admin-1",
     displayName: "MandiSetu Reviewer (Demo Admin)",
     role: "admin",
+    requestedRole: "admin",
+    approvalStatus: "active",
     isDemoSession: true,
     authProvider: "demo_sandbox",
   },
@@ -124,6 +150,24 @@ export function getDemoActorForRole(role: UserRole): AuthenticatedActor {
  * - In Demo Sandbox mode (when Firebase Admin is unconfigured and demo mode enabled):
  *   reads HMAC-signed HttpOnly demo cookie or defaults to clearly-labelled Demo Farmer on read-only paths.
  */
+async function readCookieValue(
+  request: Request | undefined,
+  cookieName: string
+): Promise<string | undefined> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore.get(cookieName)?.value;
+  } catch {
+    const raw = request?.headers.get("cookie");
+    if (!raw) return undefined;
+    for (const part of raw.split(";")) {
+      const [k, ...rest] = part.trim().split("=");
+      if (k === cookieName) return rest.join("=");
+    }
+    return undefined;
+  }
+}
+
 export async function resolveActor(
   request?: Request,
   options?: { allowDefaultDemoRead?: boolean }
@@ -149,8 +193,7 @@ export async function resolveActor(
     }
 
     if (!uid) {
-      const cookieStore = await cookies();
-      const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+      const sessionCookie = await readCookieValue(request, SESSION_COOKIE_NAME);
       if (sessionCookie) {
         try {
           const decoded = await admin.auth.verifySessionCookie(
@@ -169,21 +212,36 @@ export async function resolveActor(
       return null;
     }
 
-    // Fetch authoritative role & org membership from RTDB
+    // Fetch authoritative role, approval status & org membership from RTDB
     const snap = await admin.db.ref(`users/${uid}`).get();
     const userData = (snap.val() ?? {}) as {
       role?: UserRole;
+      requestedRole?: UserRole;
+      approvalStatus?: ApprovalStatus;
       displayName?: string;
       fpoId?: string;
       buyerOrgId?: string;
+      district?: string;
+      preferredLocale?: string;
+      primaryCommodity?: string;
+      fpoApplication?: FpoApplicationDetails;
+      buyerApplication?: BuyerApplicationDetails;
     };
 
+    const role = userData.role ?? "farmer";
     return {
       uid,
       displayName: userData.displayName || displayName,
-      role: userData.role ?? "farmer",
-      fpoId: userData.fpoId,
-      buyerOrgId: userData.buyerOrgId,
+      role,
+      requestedRole: userData.requestedRole ?? role,
+      approvalStatus: userData.approvalStatus ?? "active",
+      fpoId: userData.fpoId || undefined,
+      buyerOrgId: userData.buyerOrgId || undefined,
+      district: userData.district,
+      preferredLocale: userData.preferredLocale,
+      primaryCommodity: userData.primaryCommodity,
+      fpoApplication: userData.fpoApplication,
+      buyerApplication: userData.buyerApplication,
       isDemoSession: false,
       authProvider: "firebase",
     };
@@ -198,8 +256,7 @@ export async function resolveActor(
     return null;
   }
 
-  const cookieStore = await cookies();
-  const demoCookie = cookieStore.get(DEMO_COOKIE_NAME)?.value;
+  const demoCookie = await readCookieValue(request, DEMO_COOKIE_NAME);
   if (demoCookie) {
     const role = verifyDemoSessionToken(demoCookie);
     if (role) {

@@ -38,8 +38,11 @@ function isFpoAuthorizedForOrder(
   fpoId: string
 ): boolean {
   return (
-    actor.role === "admin" ||
-    (actor.role === "fpo_manager" && (actor.fpoId ?? "fpo-sahyadri") === fpoId)
+    (actor.role === "admin" && actor.approvalStatus === "active") ||
+    (actor.role === "fpo_manager" &&
+      actor.approvalStatus === "active" &&
+      Boolean(actor.fpoId) &&
+      actor.fpoId === fpoId)
   );
 }
 
@@ -165,35 +168,96 @@ function deriveSettlementArtifacts(
   return { summary, nextStatus, event, updatedAt: ts };
 }
 
-/** Lists buyer profiles, purchase requirements, competing offers, and inquiries. */
-export async function listBuyersAndRequirements(): Promise<{
+/**
+ * Lists buyer profiles, purchase requirements, competing offers, and inquiries
+ * strictly scoped to the authenticated actor's role, approval status, and org membership.
+ */
+export async function listBuyersAndRequirements(
+  actor?: AuthenticatedActor | null
+): Promise<{
   profiles: BuyerProfile[];
   requirements: BuyerRequirement[];
   offers: BuyerOffer[];
   inquiries: BuyerInquiry[];
 }> {
   const admin = getFirebaseAdmin();
+  let profiles: BuyerProfile[];
+  let requirements: BuyerRequirement[];
+  let offers: BuyerOffer[];
+  let inquiries: BuyerInquiry[];
+  let lots: CollectiveLot[];
+
   if (admin.configured && admin.db) {
     await ensureRtdbSeeded(admin.db);
-    const [pSnap, rSnap, oSnap, iSnap] = await Promise.all([
+    const [pSnap, rSnap, oSnap, iSnap, lSnap] = await Promise.all([
       admin.db.ref("buyer_profiles").get(),
       admin.db.ref("buyer_requirements").get(),
       admin.db.ref("buyer_offers").get(),
       admin.db.ref("buyer_inquiries").get(),
+      admin.db.ref("collective_lots").get(),
     ]);
+    profiles = pSnap.val() ? (Object.values(pSnap.val()) as BuyerProfile[]) : [];
+    requirements = rSnap.val() ? (Object.values(rSnap.val()) as BuyerRequirement[]) : [];
+    offers = oSnap.val() ? (Object.values(oSnap.val()) as BuyerOffer[]) : [];
+    inquiries = iSnap.val() ? (Object.values(iSnap.val()) as BuyerInquiry[]) : [];
+    lots = lSnap.val() ? (Object.values(lSnap.val()) as CollectiveLot[]) : [];
+  } else {
+    const store = getMemoryStore();
+    profiles = store.buyerProfiles;
+    requirements = store.buyerRequirements;
+    offers = store.buyerOffers;
+    inquiries = store.buyerInquiries;
+    lots = store.lots;
+  }
+
+  if (!actor) {
     return {
-      profiles: pSnap.val() ? (Object.values(pSnap.val()) as BuyerProfile[]) : [],
-      requirements: rSnap.val() ? (Object.values(rSnap.val()) as BuyerRequirement[]) : [],
-      offers: oSnap.val() ? (Object.values(oSnap.val()) as BuyerOffer[]) : [],
-      inquiries: iSnap.val() ? (Object.values(iSnap.val()) as BuyerInquiry[]) : [],
+      profiles: profiles.filter((p) => p.reviewStatus === "platform_reviewed"),
+      requirements: requirements.filter((r) => r.status === "open"),
+      offers: [],
+      inquiries: [],
     };
   }
-  const store = getMemoryStore();
+
+  if (actor.role === "admin" && actor.approvalStatus === "active") {
+    return { profiles, requirements, offers, inquiries };
+  }
+
+  if (actor.role === "fpo_manager") {
+    if (actor.approvalStatus !== "active" || !actor.fpoId) {
+      return { profiles: [], requirements: [], offers: [], inquiries: [] };
+    }
+    const ownLotIds = new Set(
+      lots.filter((l) => l.fpoId === actor.fpoId).map((l) => l.id)
+    );
+    return {
+      profiles,
+      requirements: requirements.filter((r) => r.status === "open"),
+      offers: offers.filter((o) => ownLotIds.has(o.lotId)),
+      inquiries: inquiries.filter((i) => i.requesterUserId === actor.uid),
+    };
+  }
+
+  if (actor.role === "buyer") {
+    const ownOrg = actor.approvalStatus === "active" ? actor.buyerOrgId : undefined;
+    return {
+      profiles: profiles.filter(
+        (p) => p.reviewStatus === "platform_reviewed" || (ownOrg && p.orgId === ownOrg)
+      ),
+      requirements: requirements.filter(
+        (r) => r.status === "open" || (ownOrg && r.buyerOrgId === ownOrg)
+      ),
+      offers: ownOrg ? offers.filter((o) => o.buyerOrgId === ownOrg) : [],
+      inquiries: ownOrg ? inquiries.filter((i) => i.buyerOrgId === ownOrg) : [],
+    };
+  }
+
+  // Active farmer: published buyer info & own inquiries only
   return {
-    profiles: store.buyerProfiles,
-    requirements: store.buyerRequirements,
-    offers: store.buyerOffers,
-    inquiries: store.buyerInquiries,
+    profiles: profiles.filter((p) => p.reviewStatus === "platform_reviewed"),
+    requirements: requirements.filter((r) => r.status === "open"),
+    offers: [],
+    inquiries: inquiries.filter((i) => i.requesterUserId === actor.uid),
   };
 }
 
@@ -316,7 +380,7 @@ export async function updateBuyerReviewStatus(
   });
 }
 
-/** Publishes a buyer demand requirement. */
+/** Publishes a buyer demand requirement (requires approved buyer or admin). */
 export async function createBuyerRequirement(
   actor: AuthenticatedActor,
   input: {
@@ -333,7 +397,14 @@ export async function createBuyerRequirement(
     expiresAt: string;
   }
 ): Promise<BuyerRequirement> {
-  const buyerOrgId = actor.buyerOrgId ?? "buyer-freshchain";
+  if (
+    actor.role !== "admin" &&
+    (actor.role !== "buyer" || actor.approvalStatus !== "active" || !actor.buyerOrgId)
+  ) {
+    throw new Error("Approved Buyer review is required before publishing purchase requirements.");
+  }
+  const buyerOrgId =
+    actor.role === "admin" ? (actor.buyerOrgId ?? "buyer-freshchain") : actor.buyerOrgId!;
   const admin = getFirebaseAdmin();
   const profile =
     admin.configured && admin.db
@@ -368,7 +439,7 @@ export async function createBuyerRequirement(
   return req;
 }
 
-/** Submits a buyer offer against an eligible collective lot. */
+/** Submits a buyer offer against an eligible collective lot (requires approved buyer or admin). */
 export async function submitBuyerOffer(
   actor: AuthenticatedActor,
   lotId: string,
@@ -382,7 +453,19 @@ export async function submitBuyerOffer(
     validUntil: string;
   }
 ): Promise<RepoResult<{ offer: BuyerOffer }>> {
-  const buyerOrgId = actor.buyerOrgId ?? "buyer-freshchain";
+  if (
+    actor.role !== "admin" &&
+    (actor.role !== "buyer" || actor.approvalStatus !== "active" || !actor.buyerOrgId)
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: "BUYER_REVIEW_REQUIRED",
+      message: "Buyer account must be platform-reviewed before submitting binding offers.",
+    };
+  }
+  const buyerOrgId =
+    actor.role === "admin" ? (actor.buyerOrgId ?? "buyer-freshchain") : actor.buyerOrgId!;
   const admin = getFirebaseAdmin();
   let lot: CollectiveLot | null = null;
   let profile: BuyerProfile | undefined;
@@ -570,11 +653,31 @@ export async function listOrdersWorkspace(actor: AuthenticatedActor): Promise<{
     allSettlements = store.settlements;
   }
 
+  if (
+    actor.approvalStatus !== "active" &&
+    actor.role !== "admin"
+  ) {
+    return { orders: [], events: [], weighments: [], settlements: [] };
+  }
+
   const visibleOrders = orders
     .filter((o) => {
-      if (actor.role === "admin" || actor.role === "farmer") return true;
-      if (actor.role === "fpo_manager") return o.fpoId === (actor.fpoId ?? "fpo-sahyadri");
-      return o.buyerOrgId === (actor.buyerOrgId ?? "buyer-freshchain");
+      if (actor.role === "admin") return true;
+      if (actor.role === "fpo_manager") {
+        return Boolean(actor.fpoId) && o.fpoId === actor.fpoId;
+      }
+      if (actor.role === "buyer") {
+        return Boolean(actor.buyerOrgId) && o.buyerOrgId === actor.buyerOrgId;
+      }
+      // Farmer: only orders containing their own weighments or settlements
+      return (
+        allSettlements.some(
+          (s) => s.salesOrderId === o.id && s.farmerUserId === actor.uid
+        ) ||
+        allWeighments.some(
+          (w) => w.salesOrderId === o.id && w.farmerUserId === actor.uid
+        )
+      );
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
@@ -584,14 +687,22 @@ export async function listOrdersWorkspace(actor: AuthenticatedActor): Promise<{
     events: allEvents
       .filter((e) => orderIds.has(e.salesOrderId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    weighments: allWeighments.filter((w) => orderIds.has(w.salesOrderId)),
-    settlements: allSettlements.filter(
-      (s) =>
-        orderIds.has(s.salesOrderId) &&
-        (actor.role !== "farmer" ||
-          s.farmerUserId === actor.uid ||
-          s.farmerUserId === "demo-farmer-1")
-    ),
+    weighments:
+      actor.role === "buyer"
+        ? []
+        : allWeighments.filter(
+            (w) =>
+              orderIds.has(w.salesOrderId) &&
+              (actor.role !== "farmer" || w.farmerUserId === actor.uid)
+          ),
+    settlements:
+      actor.role === "buyer"
+        ? []
+        : allSettlements.filter(
+            (s) =>
+              orderIds.has(s.salesOrderId) &&
+              (actor.role !== "farmer" || s.farmerUserId === actor.uid)
+          ),
   };
 }
 
@@ -899,12 +1010,174 @@ export async function recordOrderSettlement(
 
 /** Lists recent audit events for authorized FPO managers and admins. */
 export async function listAuditEvents(actor: AuthenticatedActor): Promise<AuditEvent[]> {
-  if (actor.role !== "admin" && actor.role !== "fpo_manager") return [];
+  if (actor.role !== "admin" && (actor.role !== "fpo_manager" || actor.approvalStatus !== "active")) {
+    return [];
+  }
   const admin = getFirebaseAdmin();
+  let all: AuditEvent[];
   if (admin.configured && admin.db) {
     const snap = await admin.db.ref("audit_events").limitToLast(50).get();
     const list = snap.val() ? (Object.values(snap.val()) as AuditEvent[]) : [];
-    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    all = list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } else {
+    all = getMemoryStore().auditEvents.slice(0, 50);
   }
-  return getMemoryStore().auditEvents.slice(0, 50);
+  if (actor.role === "fpo_manager") {
+    return all.filter((e) => !e.organizationId || e.organizationId === actor.fpoId);
+  }
+  return all;
+}
+
+/** Rejects a buyer offer on an FPO's own lot (FPO Manager or Admin only). */
+export async function rejectBuyerOffer(
+  actor: AuthenticatedActor,
+  offerId: string,
+  reason?: string
+): Promise<RepoResult<{ offer: BuyerOffer }>> {
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const offer = (await admin.db.ref(`buyer_offers/${offerId}`).get()).val() as BuyerOffer | null;
+    if (!offer) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Offer not found." };
+    }
+    const lot = (await admin.db.ref(`collective_lots/${offer.lotId}`).get()).val() as CollectiveLot | null;
+    if (!lot || !isFpoAuthorizedForOrder(actor, lot.fpoId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized to reject offers for this lot." };
+    }
+    if (offer.status !== "submitted" && offer.status !== "under_review") {
+      return { ok: false, status: 409, code: "CONFLICT", message: `Offer in status "${offer.status}" cannot be rejected.` };
+    }
+    const updated: BuyerOffer = { ...offer, status: "rejected" };
+    await admin.db.ref(`buyer_offers/${offerId}`).set(stripUndefined(updated));
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: lot.fpoId,
+      entityType: "buyer_offer",
+      entityId: offerId,
+      action: "OFFER_REJECTED",
+      summary: `Rejected buyer offer ${offerId}${reason ? `: ${reason}` : ""}`,
+    });
+    return { ok: true, offer: updated };
+  }
+
+  return withMemoryLock(async () => {
+    const store = getMemoryStore();
+    const idx = store.buyerOffers.findIndex((o) => o.id === offerId);
+    if (idx === -1) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Offer not found." };
+    }
+    const offer = store.buyerOffers[idx]!;
+    const lot = store.lots.find((l) => l.id === offer.lotId);
+    if (!lot || !isFpoAuthorizedForOrder(actor, lot.fpoId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Not authorized to reject offers for this lot." };
+    }
+    if (offer.status !== "submitted" && offer.status !== "under_review") {
+      return { ok: false, status: 409, code: "CONFLICT", message: `Offer in status "${offer.status}" cannot be rejected.` };
+    }
+    const updated: BuyerOffer = { ...offer, status: "rejected" };
+    store.buyerOffers[idx] = updated;
+    await appendAudit({
+      actorUserId: actor.uid,
+      actorRole: actor.role,
+      organizationId: lot.fpoId,
+      entityType: "buyer_offer",
+      entityId: offerId,
+      action: "OFFER_REJECTED",
+      summary: `Rejected buyer offer ${offerId}${reason ? `: ${reason}` : ""}`,
+    });
+    return { ok: true, offer: updated };
+  });
+}
+
+/** Withdraws a buyer's own submitted offer. */
+export async function withdrawBuyerOffer(
+  actor: AuthenticatedActor,
+  offerId: string
+): Promise<RepoResult<{ offer: BuyerOffer }>> {
+  const canWithdraw = (offer: BuyerOffer | null): RepoResult<{ offer: BuyerOffer }> => {
+    if (!offer) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Offer not found." };
+    }
+    if (
+      actor.role !== "admin" &&
+      (actor.role !== "buyer" ||
+        actor.approvalStatus !== "active" ||
+        !actor.buyerOrgId ||
+        offer.buyerOrgId !== actor.buyerOrgId)
+    ) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "You can only withdraw offers from your own buyer organization." };
+    }
+    if (offer.status !== "submitted" && offer.status !== "under_review") {
+      return { ok: false, status: 409, code: "CONFLICT", message: `Offer in status "${offer.status}" cannot be withdrawn.` };
+    }
+    return { ok: true, offer: { ...offer, status: "withdrawn" } };
+  };
+
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const ref = admin.db.ref(`buyer_offers/${offerId}`);
+    const snap = await ref.get();
+    const res = canWithdraw(snap.val() as BuyerOffer | null);
+    if (!res.ok) return res;
+    await ref.set(stripUndefined(res.offer));
+    return res;
+  }
+
+  return withMemoryLock(() => {
+    const store = getMemoryStore();
+    const idx = store.buyerOffers.findIndex((o) => o.id === offerId);
+    const res = canWithdraw(idx === -1 ? null : store.buyerOffers[idx]!);
+    if (!res.ok) return res;
+    store.buyerOffers[idx] = res.offer;
+    return res;
+  });
+}
+
+/** Updates a buyer's own business details (never modifying reviewStatus). */
+export async function updateBuyerBusinessProfile(
+  actor: AuthenticatedActor,
+  input: { orgName: string; district: string; state: string; businessType: string; licenseReference?: string }
+): Promise<RepoResult<{ profile: BuyerProfile }>> {
+  if (actor.role !== "buyer" || !actor.buyerOrgId || actor.approvalStatus !== "active") {
+    return { ok: false, status: 403, code: "FORBIDDEN", message: "Approved buyer organization membership required." };
+  }
+  const orgId = actor.buyerOrgId;
+  const admin = getFirebaseAdmin();
+  if (admin.configured && admin.db) {
+    const ref = admin.db.ref(`buyer_profiles/${orgId}`);
+    const existing = (await ref.get()).val() as BuyerProfile | null;
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Buyer profile not found." };
+    }
+    const updated: BuyerProfile = {
+      ...existing,
+      orgName: input.orgName,
+      district: input.district,
+      state: input.state,
+      businessType: input.businessType as BuyerProfile["businessType"],
+      licenseReference: input.licenseReference ?? existing.licenseReference,
+    };
+    await ref.set(stripUndefined(updated));
+    return { ok: true, profile: updated };
+  }
+
+  return withMemoryLock(() => {
+    const store = getMemoryStore();
+    const idx = store.buyerProfiles.findIndex((b) => b.orgId === orgId);
+    if (idx === -1) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Buyer profile not found." };
+    }
+    const existing = store.buyerProfiles[idx]!;
+    const updated: BuyerProfile = {
+      ...existing,
+      orgName: input.orgName,
+      district: input.district,
+      state: input.state,
+      businessType: input.businessType as BuyerProfile["businessType"],
+      licenseReference: input.licenseReference ?? existing.licenseReference,
+    };
+    store.buyerProfiles[idx] = updated;
+    return { ok: true, profile: updated };
+  });
 }

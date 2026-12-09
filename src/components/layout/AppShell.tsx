@@ -37,36 +37,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  const navItems =
-    actor?.role === "fpo_manager"
+  const isPending =
+    actor?.approvalStatus === "pending_fpo_approval" ||
+    actor?.approvalStatus === "pending_buyer_review";
+
+  const navItems = isPending
+    ? [
+        { href: "/pending-approval", label: "Approval Status", icon: ShieldCheck },
+        { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+        { href: "/netback", label: t.nav.netback, icon: Calculator },
+        { href: "/account", label: t.nav.account, icon: UserCog },
+      ]
+    : actor?.role === "admin"
       ? [
-          { href: "/", label: t.nav.dashboard, icon: Home },
+          { href: "/admin", label: "Admin Approvals", icon: ShieldCheck },
           { href: "/fpo", label: t.nav.fpo, icon: Users },
-          { href: "/markets", label: t.nav.markets, icon: BarChart3 },
           { href: "/buyers", label: t.nav.buyers, icon: Store },
           { href: "/orders", label: t.nav.orders, icon: ClipboardList },
-          { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+          { href: "/markets", label: t.nav.markets, icon: BarChart3 },
           { href: "/account", label: t.nav.account, icon: UserCog },
         ]
-      : actor?.role === "buyer"
+      : actor?.role === "fpo_manager"
         ? [
-            { href: "/", label: t.nav.dashboard, icon: Home },
-            { href: "/buyers", label: t.nav.buyers, icon: Store },
-            { href: "/markets", label: t.nav.markets, icon: BarChart3 },
             { href: "/fpo", label: t.nav.fpo, icon: Users },
-            { href: "/orders", label: t.nav.orders, icon: ClipboardList },
-            { href: "/account", label: t.nav.account, icon: UserCog },
-          ]
-        : [
-            { href: "/", label: t.nav.dashboard, icon: Home },
             { href: "/markets", label: t.nav.markets, icon: BarChart3 },
-            { href: "/netback", label: t.nav.netback, icon: Calculator },
-            { href: "/fpo", label: t.nav.fpo, icon: Users },
             { href: "/buyers", label: t.nav.buyers, icon: Store },
             { href: "/orders", label: t.nav.orders, icon: ClipboardList },
             { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
             { href: "/account", label: t.nav.account, icon: UserCog },
-          ];
+          ]
+        : actor?.role === "buyer"
+          ? [
+              { href: "/buyers", label: t.nav.buyers, icon: Store },
+              { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+              { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+              { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+              { href: "/account", label: t.nav.account, icon: UserCog },
+            ]
+          : [
+              { href: "/", label: t.nav.dashboard, icon: Home },
+              { href: "/markets", label: t.nav.markets, icon: BarChart3 },
+              { href: "/netback", label: t.nav.netback, icon: Calculator },
+              { href: "/pledges", label: t.nav.fpo, icon: Users },
+              { href: "/buyers", label: t.nav.buyers, icon: Store },
+              { href: "/orders", label: t.nav.orders, icon: ClipboardList },
+              { href: "/advisor", label: t.nav.advisor, icon: Sparkles },
+              { href: "/account", label: t.nav.account, icon: UserCog },
+            ];
 
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col justify-between bg-white px-4 py-5 border-r border-[#E4DFD0]">

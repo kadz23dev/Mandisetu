@@ -10,7 +10,6 @@ import {
   ClipboardCheck,
   Info,
   Sparkles,
-  Store,
   TrendingUp,
   Users,
   Wheat,
@@ -24,6 +23,7 @@ import type {
   SalesOrder,
   SettlementEntry,
 } from "@/domain/types";
+import { RolePageGuard } from "@/components/auth/RolePageGuard";
 import { SpeakAloudButton } from "@/components/voice/VoiceSupport";
 import { useAppContext } from "@/lib/i18n/LocaleContext";
 
@@ -50,10 +50,6 @@ export function DashboardClient({
   recentSettlement,
   pledgedStockQuintal,
   activeLotsCount,
-  allLots,
-  buyerOffers,
-  buyerRequirementsCount,
-  pendingPledgesCount,
   aiSummaryTextByLocale,
 }: DashboardProps) {
   const { locale, t, actor } = useAppContext();
@@ -62,204 +58,19 @@ export function DashboardClient({
   const aiSummary =
     aiSummaryTextByLocale[locale] ?? aiSummaryTextByLocale.en ?? "";
 
-  if (actor?.role === "fpo_manager") {
+  if (
+    actor?.role === "fpo_manager" ||
+    actor?.role === "buyer" ||
+    actor?.approvalStatus === "pending_fpo_approval" ||
+    actor?.approvalStatus === "pending_buyer_review"
+  ) {
     return (
-      <div className="space-y-6">
-        <section className="rounded-3xl bg-gradient-to-br from-[#144718] via-[#1B5E20] to-[#2B6B2E] p-6 sm:p-7 text-white shadow-md">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-[#FDE68A]">
-            <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>FPO Manager Coordinator Workspace</span>
-          </span>
-          <h2 className="mt-3 text-2xl font-extrabold">
-            Combine Compatible Produce &amp; Negotiate Bulk Offers
-          </h2>
-          <p className="mt-1 text-sm text-emerald-100">
-            Review farmer pledges, pool compatible grades without blending
-            incompatible produce, accept buyer offers, and reconcile farmer-wise
-            payouts.
-          </p>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Active Collective Lots</p>
-              <p className="mt-1 text-2xl font-extrabold">{activeLotsCount}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Pending Pledges</p>
-              <p className="mt-1 text-2xl font-extrabold">{pendingPledgesCount}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Buyer Offers</p>
-              <p className="mt-1 text-2xl font-extrabold">{buyerOffers.length}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Featured Lot Progress</p>
-              <p className="mt-1 text-2xl font-extrabold">
-                {featuredReadiness?.readinessPercent ?? 0}%
-              </p>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link
-              href="/fpo"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-[#153F18] hover:bg-emerald-50"
-            >
-              <span>Manage Lots &amp; Pledges</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/buyers"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/20"
-            >
-              <span>Review Buyer Offers</span>
-            </Link>
-            <Link
-              href="/orders"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/20"
-            >
-              <span>Weighment &amp; Payouts</span>
-            </Link>
-          </div>
-        </section>
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm space-y-3">
-            <h3 className="text-lg font-extrabold text-[#153F18]">
-              Collective Lot Readiness ({allLots.length})
-            </h3>
-            {allLots.map(({ lot, readiness }) => (
-              <div
-                key={lot.id}
-                className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4"
-              >
-                <div className="flex justify-between gap-2 text-sm font-bold text-[#153F18]">
-                  <span>{lot.title}</span>
-                  <span>
-                    {readiness.pooledQuantityQuintal} /{" "}
-                    {readiness.targetQuantityQuintal} qtl
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-[#4B574B]">
-                  Shortfall: {readiness.shortfallQuintal} qtl • Excluded
-                  incompatible: {readiness.excludedPledges.length}
-                </p>
-              </div>
-            ))}
-          </section>
-
-          <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm space-y-3">
-            <h3 className="text-lg font-extrabold text-[#153F18]">
-              Competing Buyer Offers ({buyerOffers.length})
-            </h3>
-            {buyerOffers.map((off) => (
-              <div
-                key={off.id}
-                className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-bold text-[#153F18]">
-                    {off.buyerName}
-                  </p>
-                  <p className="text-xs text-[#4B574B]">
-                    {off.pickupOrDeliveryTerms}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-base font-extrabold text-[#1B5E20]">
-                    {formatINR(off.pricePerUnitPaise)}/{off.unit}
-                  </p>
-                  <span className="text-[11px] font-bold text-[#4B574B]">
-                    {off.status.toUpperCase()}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </section>
-        </div>
-      </div>
-    );
-  }
-
-  if (actor?.role === "buyer") {
-    return (
-      <div className="space-y-6">
-        <section className="rounded-3xl bg-gradient-to-br from-[#144718] via-[#1B5E20] to-[#2B6B2E] p-6 sm:p-7 text-white shadow-md">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-[#FDE68A]">
-            <Store className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Buyer Procurement Workspace</span>
-          </span>
-          <h2 className="mt-3 text-2xl font-extrabold">
-            Source Graded Collective Lots at Transparent Terms
-          </h2>
-          <p className="mt-1 text-sm text-emerald-100">
-            Post purchase requirements, browse ready FPO bulk lots, submit
-            offers, and track accepted deliveries.
-          </p>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Eligible FPO Lots</p>
-              <p className="mt-1 text-2xl font-extrabold">{allLots.length}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Open Requirements</p>
-              <p className="mt-1 text-2xl font-extrabold">
-                {buyerRequirementsCount}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-3.5">
-              <p className="text-xs text-emerald-100">Submitted Offers</p>
-              <p className="mt-1 text-2xl font-extrabold">
-                {buyerOffers.length}
-              </p>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link
-              href="/buyers"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-[#153F18] hover:bg-emerald-50"
-            >
-              <span>Submit Offer &amp; Requirements</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/orders"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/20"
-            >
-              <span>Track Accepted Orders</span>
-            </Link>
-          </div>
-        </section>
-
-        <section className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm space-y-3">
-          <h3 className="text-lg font-extrabold text-[#153F18]">
-            Eligible FPO Collective Lots ({allLots.length})
-          </h3>
-          {allLots.map(({ lot, readiness }) => (
-            <div
-              key={lot.id}
-              className="rounded-2xl border border-[#ECE7DA] bg-[#FAF8F3] p-4 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div>
-                <p className="text-sm font-bold text-[#153F18]">{lot.title}</p>
-                <p className="text-xs text-[#4B574B]">
-                  {lot.variety} • Grades: {lot.acceptedGrades.join(", ")} •{" "}
-                  {lot.pickupArea}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-extrabold text-[#1B5E20]">
-                  {readiness.pooledQuantityQuintal} qtl pooled
-                </span>
-                <Link
-                  href="/buyers"
-                  className="inline-flex min-h-[40px] items-center rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white"
-                >
-                  Place Bid →
-                </Link>
-              </div>
-            </div>
-          ))}
-        </section>
-      </div>
+      <RolePageGuard
+        allowedRoles={["farmer", "admin"]}
+        redirectMap={{ fpo_manager: "/fpo", buyer: "/buyers" }}
+      >
+        <div />
+      </RolePageGuard>
     );
   }
 
@@ -273,7 +84,7 @@ export function DashboardClient({
         {[
           { step: "1", href: "/markets", label: t.nav.markets },
           { step: "2", href: "/netback", label: t.nav.netback },
-          { step: "3", href: "/fpo", label: t.nav.fpo },
+          { step: "3", href: "/pledges", label: t.nav.fpo },
           { step: "4", href: "/orders", label: t.nav.orders },
         ].map((item) => (
           <Link
