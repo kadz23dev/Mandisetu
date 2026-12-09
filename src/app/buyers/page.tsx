@@ -24,6 +24,7 @@ import type {
   BuyerRequirement,
   BuyerReviewStatus,
   CollectiveLot,
+  OrderEvent,
   SalesOrder,
 } from "@/domain/types";
 import { RolePageGuard } from "@/components/auth/RolePageGuard";
@@ -53,6 +54,7 @@ export default function BuyersPage() {
   const [inquiries, setInquiries] = useState<BuyerInquiry[]>([]);
   const [lots, setLots] = useState<CollectiveLot[]>([]);
   const [orders, setOrders] = useState<SalesOrder[]>([]);
+  const [orderEvents, setOrderEvents] = useState<OrderEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,8 +124,12 @@ export default function BuyersPage() {
         setLots(ld.lots.map((x) => x.lot));
       }
       if (oRes.ok) {
-        const od = (await oRes.json()) as { orders?: SalesOrder[] };
+        const od = (await oRes.json()) as {
+          orders?: SalesOrder[];
+          events?: OrderEvent[];
+        };
         setOrders(od.orders ?? []);
+        setOrderEvents(od.events ?? []);
       }
     } finally {
       setLoading(false);
@@ -250,143 +256,343 @@ export default function BuyersPage() {
 
   const activeReqsCount = requirements.filter((r) => r.status === "open").length;
   const submittedOffersCount = offers.filter((o) => o.status === "submitted").length;
-  const acceptedOffersCount = offers.filter((o) => o.status === "accepted").length;
   const activeOrdersCount = orders.filter((o) => o.status !== "settled").length;
-  const pendingDeliveriesCount = orders.filter(
-    (o) => !["delivered", "settlement_pending", "partially_settled", "settled"].includes(o.status)
-  ).length;
   const totalProcurementPaise = orders.reduce(
     (sum, o) => sum + o.acceptedPricePaise * o.acceptedQuantity,
     0
   );
+  const latestActiveOrder =
+    orders.find((o) => o.status !== "settled") ?? orders[0] ?? null;
+  const recommendedLots = lots.slice(0, 4);
+  const recentRequirements = requirements.slice(0, 4);
+  const ORDER_TIMELINE_STEPS = [
+    { key: "offer_accepted", label: "Accepted" },
+    { key: "collection_scheduled", label: "Collection" },
+    { key: "weighed", label: "Weighed" },
+    { key: "dispatched", label: "Dispatched" },
+    { key: "delivered", label: "Delivered" },
+    { key: "settled", label: "Settled" },
+  ] as const;
+  const activeOrderStepIdx = latestActiveOrder
+    ? Math.max(
+        0,
+        ORDER_TIMELINE_STEPS.findIndex((s) => s.key === latestActiveOrder.status)
+      )
+    : -1;
+  const todayLabel = new Date().toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const notificationCount = submittedOffersCount + activeOrdersCount;
 
   return (
     <RolePageGuard allowedRoles={["farmer", "fpo_manager", "buyer", "admin"]}>
     <div className="space-y-6">
-      <section id="dashboard" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-extrabold text-[#153F18]">
-              {isBuyerRole ? "Buyer Procurement Workspace" : t.nav.buyers}
-            </h2>
-            <p className="mt-1 text-sm text-[#4B574B]">
-              Platform-reviewed status indicates document review on MandiSetu — NOT
-              government verification.
-            </p>
+      <section id="dashboard" className="space-y-5">
+        {/* 1. Welcome Header */}
+        <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-2xl font-extrabold text-[#153F18]">
+                  {isBuyerRole
+                    ? `Welcome, ${actor?.displayName ?? "Buyer"}`
+                    : t.nav.buyers}
+                </h2>
+                {myProfile && (
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${reviewBadgeStyle(
+                      myProfile.reviewStatus
+                    )}`}
+                  >
+                    {t.reviewStatus[myProfile.reviewStatus]}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-[#4B574B]">
+                {myProfile?.orgName ?? actor?.buyerApplication?.businessName ?? "B2B Procurement Account"}{" "}
+                • {todayLabel} • Platform-reviewed indicates document review, not government verification.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#DCE5DC] bg-[#F7FAF7] px-3 text-xs font-bold text-[#153F18]">
+                <span>Notifications:</span>
+                <span className="rounded-full bg-[#1B5E20] px-2 py-0.5 text-[11px] text-white tabular-nums">
+                  {notificationCount}
+                </span>
+              </span>
+              {actor?.isDemoSession && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(["buyer", "fpo_manager", "farmer"] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => void switchDemoRole(r)}
+                      className={`min-h-[38px] rounded-xl border px-3 text-xs font-bold ${
+                        actor.role === r
+                          ? "border-[#1B5E20] bg-[#1B5E20] text-white"
+                          : "border-[#D8D3C4] bg-white"
+                      }`}
+                    >
+                      {t.roles[r]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-          {actor?.isDemoSession && (
-            <div className="flex flex-wrap gap-2">
-              {(["buyer", "fpo_manager", "farmer"] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => void switchDemoRole(r)}
-                  className={`min-h-[44px] rounded-xl border px-3 text-xs font-bold ${
-                    actor.role === r
-                      ? "border-[#1B5E20] bg-[#1B5E20] text-white"
-                      : "border-[#D8D3C4] bg-white"
-                  }`}
-                >
-                  {t.roles[r]}
-                </button>
-              ))}
+
+          {/* 7. Three Quick Actions */}
+          {(isBuyerRole || actor?.role === "admin") && (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#F0ECE1] pt-4">
+              <a
+                href="#browse"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white transition-colors hover:bg-[#144718]"
+              >
+                <PackageSearch className="h-4 w-4" aria-hidden="true" />
+                <span>Browse Produce</span>
+              </a>
+              <a
+                href="#requirements"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] transition-colors hover:bg-[#EBF3EB]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Create Requirement</span>
+              </a>
+              <Link
+                href="/orders"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] transition-colors hover:bg-[#FAF8F3]"
+              >
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                <span>Track Orders</span>
+              </Link>
             </div>
           )}
         </div>
 
-        {/* Buyer 6-KPI Procurement Dashboard */}
         {(isBuyerRole || actor?.role === "admin") && (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
-                  <ClipboardList className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
-                  <span>Active Reqs</span>
+            {/* 2. Four KPI Cards */}
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+                  <ClipboardList className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Active Requirements</span>
                 </p>
                 <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
-                  {activeReqsCount}
+                  {loading ? "—" : activeReqsCount}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
-                  <Tag className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
-                  <span>Submitted Offers</span>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+                  <Tag className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Pending Offers</span>
                 </p>
                 <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
-                  {submittedOffersCount}
+                  {loading ? "—" : submittedOffersCount}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
-                  <span>Accepted Offers</span>
-                </p>
-                <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
-                  {acceptedOffersCount}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
-                  <Boxes className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+                  <Boxes className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
                   <span>Active Orders</span>
                 </p>
                 <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
-                  {activeOrdersCount}
+                  {loading ? "—" : activeOrdersCount}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
-                  <Truck className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
-                  <span>Pending Delivery</span>
+              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-5 shadow-sm">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#5A665A]">
+                  <IndianRupee className="h-4 w-4 text-[#1B5E20]" aria-hidden="true" />
+                  <span>Committed Procurement Value</span>
                 </p>
                 <p className="mt-2 text-2xl font-extrabold text-[#153F18] tabular-nums">
-                  {pendingDeliveriesCount}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#E4DFD0] bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold text-[#5A665A]">
-                  <IndianRupee className="h-3.5 w-3.5 text-[#1B5E20]" aria-hidden="true" />
-                  <span>Procurement Value</span>
-                </p>
-                <p className="mt-2 text-xl font-extrabold text-[#153F18] tabular-nums">
-                  {formatINR(totalProcurementPaise)}
+                  {loading ? "—" : formatINR(totalProcurementPaise)}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE5DC] bg-[#F7FAF7] p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href="#requirements"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1B5E20] px-4 text-xs font-bold text-white hover:bg-[#144718]"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Create Purchase Requirement</span>
-                </a>
-                <a
-                  href="#browse"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#1B5E20] bg-white px-4 text-xs font-bold text-[#153F18] hover:bg-[#EBF3EB]"
-                >
-                  <PackageSearch className="h-4 w-4" aria-hidden="true" />
-                  <span>Browse Collective Lots ({lots.length})</span>
-                </a>
-                <Link
-                  href="/orders"
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#D8D3C4] bg-white px-4 text-xs font-bold text-[#182218] hover:bg-[#FAF8F3]"
-                >
-                  <Truck className="h-4 w-4" aria-hidden="true" />
-                  <span>Orders &amp; Deliveries</span>
-                </Link>
+            {/* 3. Recommended Produce (3-4 published lots) + 4. Procurement Activity (3-5 requirements) */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-extrabold text-[#153F18]">
+                      Recommended Produce
+                    </h3>
+                    <a href="#browse" className="text-xs font-bold text-[#1B5E20] hover:underline">
+                      View all →
+                    </a>
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {loading ? (
+                      <p className="text-xs text-[#5A665A]">Loading collective lots...</p>
+                    ) : recommendedLots.length === 0 ? (
+                      <p className="rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs text-[#5A665A]">
+                        No published collective lots available right now.
+                      </p>
+                    ) : (
+                      recommendedLots.map((lot) => (
+                        <div
+                          key={`rec-${lot.id}`}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-[#153F18]">{lot.title}</p>
+                            <p className="text-[#4B574B]">
+                              {lot.fpoName} • {lot.targetQuantity} {lot.unit} • {lot.pickupArea}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-white border border-[#D8D3C4] px-2.5 py-0.5 text-[10px] font-bold uppercase">
+                            {lot.status}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
               </div>
-              {myProfile && (
-                <span
-                  className={`rounded-full border px-3 py-1 text-[11px] font-bold ${reviewBadgeStyle(
-                    myProfile.reviewStatus
-                  )}`}
-                >
-                  {myProfile.orgName}: {t.reviewStatus[myProfile.reviewStatus]}
-                </span>
-              )}
+
+              <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-extrabold text-[#153F18]">
+                      Procurement Activity
+                    </h3>
+                    <a href="#requirements" className="text-xs font-bold text-[#1B5E20] hover:underline">
+                      Manage requirements →
+                    </a>
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {loading ? (
+                      <p className="text-xs text-[#5A665A]">Loading requirements...</p>
+                    ) : recentRequirements.length === 0 ? (
+                      <p className="rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs text-[#5A665A]">
+                        No purchase requirements posted yet.
+                      </p>
+                    ) : (
+                      recentRequirements.map((req) => (
+                        <div
+                          key={`act-req-${req.id}`}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-[#153F18]">
+                              {req.commodityId.toUpperCase()} ({req.varietySpec}) — {req.quantityTargetQuintal} qtl
+                            </p>
+                            <p className="text-[#4B574B]">
+                              {req.deliveryArea} • {req.deliveryWindowStart} to {req.deliveryWindowEnd}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-[#EBF3EB] px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#153F18]">
+                            {req.status}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 5. Order Progress (latest active order timeline) + 6. Recent Activity */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-extrabold text-[#153F18]">
+                    Order Progress
+                  </h3>
+                  <Link href="/orders" className="text-xs font-bold text-[#1B5E20] hover:underline">
+                    Open orders →
+                  </Link>
+                </div>
+                {loading ? (
+                  <p className="mt-3 text-xs text-[#5A665A]">Loading order timeline...</p>
+                ) : !latestActiveOrder ? (
+                  <p className="mt-3 rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs text-[#5A665A]">
+                    No active procurement orders yet. Submit an offer on a collective lot to begin.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    <div className="rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs">
+                      <p className="font-bold text-[#153F18]">
+                        {latestActiveOrder.lotTitle} ({latestActiveOrder.id})
+                      </p>
+                      <p className="text-[#4B574B]">
+                        {latestActiveOrder.fpoName} • {latestActiveOrder.acceptedQuantity}{" "}
+                        {latestActiveOrder.unit} @ {formatINR(latestActiveOrder.acceptedPricePaise)}
+                      </p>
+                    </div>
+                    <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                      {ORDER_TIMELINE_STEPS.map((st, idx) => {
+                        const reached = idx <= activeOrderStepIdx;
+                        return (
+                          <li
+                            key={st.key}
+                            className={`rounded-lg border px-2 py-1.5 text-center text-[10px] font-bold ${
+                              reached
+                                ? "border-[#1B5E20] bg-[#EBF3EB] text-[#153F18]"
+                                : "border-[#E4DFD0] bg-[#FAF8F3] text-[#7A847A]"
+                            }`}
+                          >
+                            {st.label}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-[#E4DFD0] bg-white p-6 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-extrabold text-[#153F18]">
+                    Recent Activity
+                  </h3>
+                  <a href="#offers" className="text-xs font-bold text-[#1B5E20] hover:underline">
+                    View offers →
+                  </a>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {loading ? (
+                    <p className="text-xs text-[#5A665A]">Loading recent activity...</p>
+                  ) : orderEvents.length > 0 ? (
+                    orderEvents.slice(0, 4).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-2.5 text-xs"
+                      >
+                        <p className="font-semibold text-[#153F18]">
+                          {ev.eventNote}
+                        </p>
+                        <p className="text-[11px] text-[#5A665A]">
+                          Order {ev.salesOrderId} • {ev.toStatus} • {ev.createdAt.slice(0, 10)}
+                        </p>
+                      </div>
+                    ))
+                  ) : offers.length > 0 ? (
+                    offers.slice(0, 4).map((off) => (
+                      <div
+                        key={`act-off-${off.id}`}
+                        className="rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-2.5 text-xs"
+                      >
+                        <p className="font-semibold text-[#153F18]">
+                          Offer {off.status.toUpperCase()} on {off.lotId} ({formatINR(off.pricePerUnitPaise)}/{off.unit})
+                        </p>
+                        <p className="text-[11px] text-[#5A665A]">
+                          {off.quantity} {off.unit} • {off.submittedAt.slice(0, 10)}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-xl border border-[#ECE7DA] bg-[#FAF8F3] p-3 text-xs text-[#5A665A]">
+                      No recent procurement events recorded yet.
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
           </>
         )}
